@@ -1,0 +1,33 @@
+export const ERROR_STATUS = {
+  UNAUTHORIZED: 401,
+  INVALID_INPUT: 400,
+  RATE_LIMITED: 429,
+  EMAIL_TAKEN: 409,
+  RESTAURANT_NOT_FOUND: 404,
+  DISH_NOT_FOUND: 404,
+  ORDER_NOT_FOUND: 404,
+  OUT_OF_DELIVERY_AREA: 422,
+  RESTAURANT_CLOSED: 422,
+  DIET_CONFLICT: 422,
+  ALLERGEN_CONFLICT: 422,
+  DIFFERENT_RESTAURANT: 409,
+  OVER_MAX_TOTAL: 422,
+  NOT_IN_CART: 404,
+  QUANTITY_LIMIT: 422,
+  CART_EMPTY: 422,
+  CONFIRMATION_INVALID: 422,
+  CONFIRMATION_EXPIRED: 422,
+  CONFIRMATION_USED: 409,
+  CART_CHANGED: 409,
+  NOT_CANCELLABLE: 409,
+  CHAT_NOT_FOUND: 404,
+  ASSISTANT_OFFLINE: 503,
+} as const;
+export type ErrorCode = keyof typeof ERROR_STATUS;
+
+/** An expected refusal. The message is written for the person ordering, and names the way forward. */
+export class CommerceError extends Error {
+  constructor(readonly code: ErrorCode, message: string) {
+    super(message);
+  }
+}

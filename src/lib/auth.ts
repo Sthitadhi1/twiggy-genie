@@ -1,0 +1,148 @@
+import { randomBytes, scrypt, timingSafeEqual } from "node:crypto";
+import { promisify } from "node:util";
+import { and, eq, gt, sql } from "drizzle-orm";
+import { z } from "zod";
+import type { Db } from "./db";
+import { rateLimits, tokens, users } from "./db/schema";
+import type { User } from "./commerce";
+import { DIETS, normalizeAllergens } from "./core/diet";
+import { CommerceError } from "./core/errors";
+import { AREAS, CITIES, parseCity } from "./core/geo";
+import { newId, sha256 } from "./ids";
+
+const DAY_MS = 86_400_000;
+export const SESSION_DAYS = 30;
+const MCP_TOKEN_DAYS = 60;
+
+const scryptAsync = promisify(scrypt) as (password: string, salt: Buffer, length: number) => Promise<Buffer>;
+
+async function hashPassword(password: string): Promise<string> {
+  const salt = randomBytes(16);
+  return `${salt.toString("hex")}:${(await scryptAsync(password, salt, 64)).toString("hex")}`;
+}
+
+async function verifyPassword(password: string, stored: string): Promise<boolean> {
+  const [salt = "", hash = ""] = stored.split(":");
+  const expected = Buffer.from(hash, "hex");
+  const actual = await scryptAsync(password, Buffer.from(salt, "hex"), 64);
+  return expected.length === actual.length && timingSafeEqual(expected, actual);
+}
+
+// Compared against when the email is unknown, so response time doesn't reveal which emails exist.
+const DUMMY_HASH = hashPassword(randomBytes(16).toString("hex"));
+
+export async function issueToken(db: Db, userId: string, kind: "session" | "mcp"): Promise<string> {
+  const token = `twg_${randomBytes(32).toString("base64url")}`;
+  const days = kind === "session" ? SESSION_DAYS : MCP_TOKEN_DAYS;
+  await db.insert(tokens).values({ hash: sha256(token), userId, kind, expiresAt: new Date(Date.now() + days * DAY_MS) });
+  return token;
+}
+
+export async function userForToken(db: Db, token: string | undefined, kind: "session" | "mcp"): Promise<User | null> {
+  if (!token) return null;
+  const [row] = await db.select({ user: users }).from(tokens).innerJoin(users, eq(tokens.userId, users.id))
+    .where(and(eq(tokens.hash, sha256(token)), eq(tokens.kind, kind), gt(tokens.expiresAt, new Date())));
+  return row?.user ?? null;
+}
+
+export const revokeToken = (db: Db, token: string) => db.delete(tokens).where(eq(tokens.hash, sha256(token)));
+
+const citySchema = z.string().transform((value, ctx) => {
+  const city = parseCity(value);
+  if (city) return city;
+  ctx.addIssue({ code: "custom", message: `Twiggy delivers in ${CITIES.join(", ")}.` });
+  return z.NEVER;
+});
+const allergensSchema = z.array(z.string().max(40)).max(20).transform(normalizeAllergens);
+
+export const profileSchema = z.object({
+  name: z.string().trim().min(1).max(80),
+  city: citySchema,
+  area: z.string(),
+  address: z.string().trim().min(3).max(200),
+  diet: z.enum(DIETS),
+  allergens: allergensSchema,
+  budget: z.number().int().positive().max(100_000).nullable().default(null),
+});
+
+export const signupSchema = profileSchema.extend({
+  email: z.string().trim().toLowerCase().pipe(z.email()),
+  password: z.string().min(8, "Use at least 8 characters.").max(200),
+});
+
+/** The brief's test profile. Only the diet is required, so a sparse test profile still works. */
+export const evalProfileSchema = z.object({
+  diet: z.enum(DIETS),
+  allergens: allergensSchema.nullish(),
+  city: citySchema.nullish(),
+  budget: z.number().positive().nullish(),
+});
+
+function locate(p: z.output<typeof profileSchema>) {
+  const area = AREAS[p.city].find((a) => a.name === p.area);
+  if (!area) throw new CommerceError("INVALID_INPUT", `Pick a delivery area in ${p.city}.`);
+  return {
+    name: p.name, city: p.city, area: area.name, address: p.address, lat: area.lat, lng: area.lng,
+    diet: p.diet, allergens: p.allergens, budget: p.budget,
+  };
+}
+
+export async function signUp(db: Db, input: z.output<typeof signupSchema>): Promise<User> {
+  const [user] = await db.insert(users)
+    .values({ id: newId("usr"), email: input.email, passwordHash: await hashPassword(input.password), ...locate(input) })
+    .onConflictDoNothing({ target: users.email }).returning();
+  if (!user) throw new CommerceError("EMAIL_TAKEN", "An account with that email already exists. Log in instead.");
+  return user;
+}
+
+export async function logIn(db: Db, email: string, password: string): Promise<User> {
+  const [user] = await db.select().from(users).where(eq(users.email, email.trim().toLowerCase()));
+  const ok = await verifyPassword(password, user?.passwordHash ?? (await DUMMY_HASH));
+  if (!user?.passwordHash || !ok) throw new CommerceError("UNAUTHORIZED", "That email and password don't match.");
+  return user;
+}
+
+export async function updateProfile(db: Db, user: User, input: z.output<typeof profileSchema>): Promise<User> {
+  const [updated] = await db.update(users).set(locate(input)).where(eq(users.id, user.id)).returning();
+  return updated!;
+}
+
+export async function createEvalUser(db: Db, profile: z.output<typeof evalProfileSchema>) {
+  const id = newId("eval");
+  const city = profile.city ?? "Bengaluru";
+  const area = AREAS[city][0]!;
+  const [user] = await db.insert(users).values({
+    id, email: `${id}@eval.invalid`, name: "Test user", city, area: area.name, address: "1 Test Street",
+    lat: area.lat, lng: area.lng, diet: profile.diet, allergens: profile.allergens ?? [],
+    budget: profile.budget ? Math.max(1, Math.round(profile.budget)) : null,
+  }).returning();
+  return { user: user!, token: await issueToken(db, id, "mcp") };
+}
+
+/** Logins for reviewers, listed in the README. They hold nothing but test data. */
+export const DEMO_PASSWORD = "twiggy-demo-2026";
+const DEMO_USERS = [
+  { email: "veg@twiggy.example", name: "Meera", city: "Bengaluru", area: "Indiranagar", diet: "veg", allergens: ["peanut"], budget: 400 },
+  { email: "nonveg@twiggy.example", name: "Kabir", city: "Hyderabad", area: "Banjara Hills", diet: "nonveg", allergens: [], budget: 600 },
+];
+
+export async function seedDemoUsers(db: Db): Promise<void> {
+  for (const u of DEMO_USERS) {
+    const [existing] = await db.select({ id: users.id }).from(users).where(eq(users.email, u.email));
+    if (!existing) await signUp(db, signupSchema.parse({ ...u, address: "12 Demo Road", password: DEMO_PASSWORD }));
+  }
+}
+
+/** A fixed-window counter in the database, because serverless instances don't share memory. */
+export async function rateLimit(db: Db, key: string, max: number, windowSeconds: number): Promise<void> {
+  const resetAt = new Date(Date.now() + windowSeconds * 1000);
+  const [row] = await db.insert(rateLimits).values({ key, count: 1, resetAt })
+    .onConflictDoUpdate({
+      target: rateLimits.key,
+      set: {
+        count: sql`case when ${rateLimits.resetAt} <= now() then 1 else ${rateLimits.count} + 1 end`,
+        resetAt: sql`case when ${rateLimits.resetAt} <= now() then excluded.reset_at else ${rateLimits.resetAt} end`,
+      },
+    }).returning();
+  if (row && row.count > max) throw new CommerceError("RATE_LIMITED", "Too many requests. Wait a little and try again.");
+}
