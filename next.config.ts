@@ -4,6 +4,7 @@ const config: NextConfig = {
   serverExternalPackages: ["@electric-sql/pglite", "pg"],
   turbopack: { root: import.meta.dirname },
   poweredByHeader: false,
+  allowedDevOrigins: ["127.0.0.1"], // development only: a second address means a second login, for testing two users
   headers: async () => [{
     source: "/(.*)",
     headers: [

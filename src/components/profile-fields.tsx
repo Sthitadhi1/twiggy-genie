@@ -21,7 +21,7 @@ export const allergenLabel = (a: string) => a.replace("_", " ");
 
 const BUDGET = { min: 100, max: 2000, step: 50 };
 
-export function ProfileFields({ initial, onTastes }: { initial?: Profile; onTastes?: (t: Tastes) => void }) {
+export function ProfileFields({ initial, onTastes, onEdit }: { initial?: Profile; onTastes?: (t: Tastes) => void; onEdit?: () => void }) {
   const [tastes, setTastes] = useState<Tastes>({
     diet: initial?.diet ?? "veg", city: initial?.city ?? "Bengaluru", allergens: initial?.allergens ?? [],
   });
@@ -34,6 +34,11 @@ export function ProfileFields({ initial, onTastes }: { initial?: Profile; onTast
     const next = { ...tastes, ...part };
     setTastes(next);
     onTastes?.(next);
+    onEdit?.();
+  }
+  function spend(amount: number | null) {
+    setBudget(amount);
+    onEdit?.();
   }
   const toggle = (a: string) =>
     change({ allergens: tastes.allergens.includes(a) ? tastes.allergens.filter((x) => x !== a) : [...tastes.allergens, a] });
@@ -78,9 +83,9 @@ export function ProfileFields({ initial, onTastes }: { initial?: Profile; onTast
       <fieldset>
         <legend>What do you usually spend on an order?</legend>
         <div className="budget">
-          <input type="range" aria-label="Usual budget in rupees" {...BUDGET} value={budget ?? BUDGET.max} onChange={(e) => setBudget(Number(e.target.value))} />
+          <input type="range" aria-label="Usual budget in rupees" {...BUDGET} value={budget ?? BUDGET.max} onChange={(e) => spend(Number(e.target.value))} />
           <output>{budget ? `₹${budget.toLocaleString("en-IN")}` : "No limit"}</output>
-          {budget !== null && <button type="button" className="plain" onClick={() => setBudget(null)}>No limit</button>}
+          {budget !== null && <button type="button" className="plain" onClick={() => spend(null)}>No limit</button>}
         </div>
         <input type="hidden" name="budget" value={budget ?? ""} />
         <p className="sub">Genie searches within it, and asks twice before going over.</p>
@@ -95,15 +100,15 @@ export function ProfileFields({ initial, onTastes }: { initial?: Profile; onTast
             </select>
           </label>
           <label>Area
-            <select name="area" key={city} defaultValue={initial?.city === city ? initial.area : undefined}>
+            <select name="area" key={city} onChange={onEdit} defaultValue={initial?.city === city ? initial.area : undefined}>
               {AREAS[city].map((a) => <option key={a.name}>{a.name}</option>)}
             </select>
           </label>
           <label>Flat and street
-            <input name="address" required minLength={3} maxLength={200} autoComplete="street-address" defaultValue={initial?.address} />
+            <input name="address" required minLength={3} maxLength={200} autoComplete="street-address" onChange={onEdit} defaultValue={initial?.address} />
           </label>
           <label>Your name
-            <input name="name" required maxLength={80} autoComplete="name" defaultValue={initial?.name} />
+            <input name="name" required maxLength={80} autoComplete="name" onChange={onEdit} defaultValue={initial?.name} />
           </label>
         </div>
       </fieldset>

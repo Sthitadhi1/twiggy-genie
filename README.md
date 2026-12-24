@@ -22,7 +22,7 @@ The rules that keep an order safe (allergens, diet, closed restaurants, confirma
 | Vegetarian, peanut allergy, Bengaluru, budget ₹400 | `veg@twiggy.example` / `twiggy-demo-2026` |
 | Non-vegetarian, Hyderabad, budget ₹600 | `nonveg@twiggy.example` / `twiggy-demo-2026` |
 
-The two demo logins are shared, so other reviewers may be using the same cart.
+The two demo logins are shared, so other reviewers may be using the same cart and changing the same profile. Start without an account to get your own.
 
 ## Get a test token for MCP
 
@@ -170,7 +170,7 @@ Now Genie keeps the provider's original error from `streamText`'s `onError`, and
 
 | | Requirement | Status |
 | --- | --- | --- |
-| M1 | Auth and profile | Done. The profile shows live which dishes your choices leave on the plate |
+| M1 | Auth and profile | Done. Changes save as you make them, and the profile shows live which dishes your choices leave on the plate. A guest can add a login later and keep everything |
 | M2 | Commerce API | Done |
 | M3 | MCP server | Done, checked with MCP Inspector and through `mcp-remote`, the bridge Claude Desktop uses |
 | M4 | Genie agent | Done. 46 of 49 eval conversations passed in the last complete run. The one failure of ours is fixed |

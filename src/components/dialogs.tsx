@@ -8,12 +8,14 @@ import { plateFor } from "./plate";
 import { ProfileFields, readProfile, type Profile, type Tastes } from "./profile-fields";
 import { STATUS_LABELS } from "./trace";
 
-export function Dialog({ title, className, onClose, children }: { title: string; className?: string; onClose: () => void; children: ReactNode }) {
+export function Dialog({ title, className, note, onClose, children }: {
+  title: string; className?: string; note?: string; onClose: () => void; children: ReactNode;
+}) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => ref.current?.showModal(), []);
   return (
     <dialog ref={ref} className={className} onClose={onClose} aria-label={title}>
-      <header><h2>{title}</h2><button className="plain" onClick={() => ref.current?.close()}>Close</button></header>
+      <header><h2>{title}</h2>{note !== undefined && <span className="dialog-note" role="status">{note}</span>}<button className="plain" onClick={() => ref.current?.close()}>Close</button></header>
       {children}
     </dialog>
   );
@@ -28,39 +30,106 @@ function pastOf(orders: OrderView[]): Past {
   return { orders: kept.length, spent: kept.reduce((sum, o) => sum + o.total, 0), favourite: [...times].sort((x, y) => y[1] - x[1])[0]?.[0] };
 }
 
-export function ProfileDialog({ profile, menu, onClose, onSaved }: {
-  profile: Profile; menu: ShowcaseDish[]; onClose: () => void; onSaved: (p: Profile) => void;
-}) {
-  const [tastes, setTastes] = useState<Tastes>(profile);
-  const [past, setPast] = useState<Past | null>(null);
-  const [error, setError] = useState("");
-  useEffect(() => { api<{ orders: OrderView[] }>("/api/orders").then((r) => setPast(pastOf(r.orders)), () => {}); }, []);
-  const { dishes, fits, sold } = plateFor(menu, tastes);
+const SAVE_AFTER_MS = 400;
+type SaveState = "" | "Saving" | "Saved";
+type OwnProfile = Profile & { guest: boolean };
 
-  async function save(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
+/** Loads what is saved now, not what was true when the page opened, then keeps every change as it's made. */
+export function ProfileDialog({ menu, onClose, onSaved }: { menu: ShowcaseDish[]; onClose: () => void; onSaved: (p: Profile) => void }) {
+  const [profile, setProfile] = useState<OwnProfile | null>(null);
+  const [tastes, setTastes] = useState<Tastes | null>(null);
+  const [past, setPast] = useState<Past | null>(null);
+  const [saved, setSaved] = useState<SaveState>("");
+  const [error, setError] = useState("");
+  const form = useRef<HTMLFormElement>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    api<OwnProfile>("/api/me").then((p) => { setProfile(p); setTastes(p); }, (e) => setError(messageOf(e)));
+    api<{ orders: OrderView[] }>("/api/orders").then((r) => setPast(pastOf(r.orders)), () => {});
+  }, []);
+
+  async function save() {
+    timer.current = null;
+    if (!form.current?.checkValidity()) {
+      setSaved("");
+      return setError("Fill in your street and name to save this.");
+    }
     try {
-      onSaved(await api<Profile>("/api/me", "PUT", readProfile(new FormData(e.currentTarget))));
-      onClose();
+      onSaved(await api<Profile>("/api/me", "PUT", readProfile(new FormData(form.current))));
+      setError("");
+      if (!timer.current) setSaved("Saved");
+    } catch (e) {
+      setSaved("");
+      setError(messageOf(e));
+    }
+  }
+  function edited() {
+    setSaved("Saving");
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => void save(), SAVE_AFTER_MS);
+  }
+  function close() {
+    if (timer.current) {
+      clearTimeout(timer.current);
+      void save(); // closing at once must not lose the last change
+    }
+    onClose();
+  }
+
+  const plate = tastes && plateFor(menu, tastes);
+  return (
+    <Dialog title="Your plate, your rules" className="profile" onClose={close} note={saved}>
+      <aside>
+        {plate && (
+          <>
+            <Thali dishes={plate.dishes} label={`Dishes you could order: ${plate.dishes.map((d) => d.name).join(", ")}`} />
+            <p className="reach" aria-live="polite"><strong>{plate.fits}</strong> of {plate.sold} kinds of dish in {tastes.city} suit you</p>
+          </>
+        )}
+        {past && past.orders > 0 && (
+          <p>{past.orders === 1 ? "1 order" : `${past.orders} orders`} so far, {rupees(past.spent)} in all.{past.favourite && ` You order ${past.favourite} the most.`}</p>
+        )}
+      </aside>
+      <div className="profile-body">
+        {error && <p className="error" role="alert">{error}</p>}
+        {profile && (
+          <form ref={form} onSubmit={(e) => { e.preventDefault(); void save(); }}>
+            <ProfileFields initial={profile} onTastes={setTastes} onEdit={edited} />
+          </form>
+        )}
+        {profile?.guest && <KeepAccount onKept={() => setProfile({ ...profile, guest: false })} />}
+      </div>
+    </Dialog>
+  );
+}
+
+/** Guests lose everything when they log out. This gives them a login without starting over. */
+function KeepAccount({ onKept }: { onKept: () => void }) {
+  const [error, setError] = useState("");
+  async function keep(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const form = new FormData(e.currentTarget);
+    try {
+      await api("/api/auth/claim", "POST", { email: form.get("email"), password: form.get("password") });
+      onKept();
     } catch (err) {
       setError(messageOf(err));
     }
   }
   return (
-    <Dialog title="Your plate, your rules" className="profile" onClose={onClose}>
-      <aside>
-        <Thali dishes={dishes} label={`Dishes you could order: ${dishes.map((d) => d.name).join(", ")}`} />
-        <p className="reach" aria-live="polite"><strong>{fits}</strong> of {sold} kinds of dish in {tastes.city} suit you</p>
-        {past && past.orders > 0 && (
-          <p>{past.orders === 1 ? "1 order" : `${past.orders} orders`} so far, {rupees(past.spent)} in all.{past.favourite && ` You order ${past.favourite} the most.`}</p>
-        )}
-      </aside>
-      <form onSubmit={save}>
-        <ProfileFields initial={profile} onTastes={setTastes} />
-        {error && <p className="error" role="alert">{error}</p>}
-        <button className="primary">Save profile</button>
-      </form>
-    </Dialog>
+    <form className="keep" onSubmit={keep}>
+      <fieldset>
+        <legend>You&apos;re a guest</legend>
+        <p>Add a login to keep this profile and your orders after you log out.</p>
+        <div className="pair">
+          <label>Email<input name="email" type="email" required autoComplete="email" /></label>
+          <label>Password<input name="password" type="password" required minLength={8} autoComplete="new-password" /></label>
+        </div>
+      </fieldset>
+      {error && <p className="error" role="alert">{error}</p>}
+      <button className="primary">Keep my account</button>
+    </form>
   );
 }
 

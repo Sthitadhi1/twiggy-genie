@@ -71,10 +71,11 @@ export const profileSchema = z.object({
   budget: z.number().int().positive().max(100_000).nullable().default(null),
 });
 
-export const signupSchema = profileSchema.extend({
+export const claimSchema = z.object({
   email: z.string().trim().toLowerCase().pipe(z.email()),
   password: z.string().min(8, "Use at least 8 characters.").max(200),
 });
+export const signupSchema = profileSchema.extend(claimSchema.shape);
 
 /** The brief's test profile. Only the diet is required, so a sparse test profile still works. */
 export const evalProfileSchema = z.object({
@@ -99,6 +100,13 @@ export async function signUp(db: Db, input: z.output<typeof signupSchema>): Prom
     .onConflictDoNothing({ target: users.email }).returning();
   if (!user) throw new CommerceError("EMAIL_TAKEN", "An account with that email already exists. Log in instead.");
   return user;
+}
+
+export async function claimAccount(db: Db, user: User, input: z.output<typeof claimSchema>): Promise<void> {
+  if (user.passwordHash) throw new CommerceError("INVALID_INPUT", "This account already has a login.");
+  const [taken] = await db.select({ id: users.id }).from(users).where(eq(users.email, input.email));
+  if (taken) throw new CommerceError("EMAIL_TAKEN", "An account with that email already exists. Use another email.");
+  await db.update(users).set({ email: input.email, passwordHash: await hashPassword(input.password) }).where(eq(users.id, user.id));
 }
 
 export async function logIn(db: Db, email: string, password: string): Promise<User> {

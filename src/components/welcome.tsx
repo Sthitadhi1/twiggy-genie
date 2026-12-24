@@ -1,5 +1,5 @@
 "use client";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { ALLERGENS, DIETS, type Diet } from "@/lib/core/diet";
 import { CITIES } from "@/lib/core/geo";
 import type { ShowcaseDish } from "@/lib/showcase";
@@ -14,9 +14,24 @@ export const FIRST_MESSAGE = "twiggy-first-message";
 
 const TRY = ["Something spicy under ₹300, in 30 minutes", "Something light and healthy", "Kuch meetha, 150 ke andar"];
 
+const REMEMBER = "twiggy-who";
+
 export function Welcome({ menu }: { menu: ShowcaseDish[] }) {
   const [text, setText] = useState("");
   const [who, setWho] = useState({ diet: "veg" as Diet, city: "Bengaluru", allergen: "peanut" });
+  useEffect(() => {
+    // Read after mounting, because the server can't see it and both must first draw the same page.
+    const timer = setTimeout(() => {
+      const last = localStorage.getItem(REMEMBER);
+      if (last) setWho(JSON.parse(last));
+    });
+    return () => clearTimeout(timer);
+  }, []);
+  function iAm(part: Partial<typeof who>) {
+    const next = { ...who, ...part };
+    setWho(next);
+    localStorage.setItem(REMEMBER, JSON.stringify(next));
+  }
   const [dialog, setDialog] = useState<"login" | "signup" | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -65,15 +80,15 @@ export function Welcome({ menu }: { menu: ShowcaseDish[] }) {
           </form>
           <p className="who">
             I&apos;m{" "}
-            <select aria-label="Diet" value={who.diet} onChange={(e) => setWho({ ...who, diet: e.target.value as Diet })}>
+            <select aria-label="Diet" value={who.diet} onChange={(e) => iAm({ diet: e.target.value as Diet })}>
               {DIETS.map((d) => <option key={d} value={d}>{DIET_LABELS[d].toLowerCase().replace("jain", "Jain")}</option>)}
             </select>
             , in{" "}
-            <select aria-label="City" value={who.city} onChange={(e) => setWho({ ...who, city: e.target.value })}>
+            <select aria-label="City" value={who.city} onChange={(e) => iAm({ city: e.target.value })}>
               {CITIES.map((c) => <option key={c}>{c}</option>)}
             </select>
             , allergic to{" "}
-            <select aria-label="Allergy" value={who.allergen} onChange={(e) => setWho({ ...who, allergen: e.target.value })}>
+            <select aria-label="Allergy" value={who.allergen} onChange={(e) => iAm({ allergen: e.target.value })}>
               <option value="">nothing</option>
               {ALLERGENS.map((a) => <option key={a} value={a}>{allergenLabel(a)}</option>)}
             </select>

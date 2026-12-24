@@ -2,7 +2,7 @@ import { profileSchema, updateProfile } from "@/lib/auth";
 import type { User } from "@/lib/commerce";
 import { sessionRoute, userRoute } from "@/lib/http";
 
-const publicProfile = ({ passwordHash: _hash, ...rest }: User) => rest;
+const publicProfile = ({ passwordHash, ...rest }: User) => ({ ...rest, guest: passwordHash === null });
 
 export const GET = userRoute(async ({ user }) => Response.json(publicProfile(user)));
 

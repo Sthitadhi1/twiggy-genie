@@ -3,7 +3,7 @@ import { POST as evalToken } from "../src/app/api/eval/token/route";
 import { GET, POST as mcp } from "../src/app/mcp/route";
 import { PUT as saveProfile } from "../src/app/api/me/route";
 import { POST as newMcpToken } from "../src/app/api/mcp-token/route";
-import { DEMO_PASSWORD, logIn, logInThrottled, revokeMcpTokens, signUp, signupSchema, userForToken } from "../src/lib/auth";
+import { claimAccount, claimSchema, createEvalUser, DEMO_PASSWORD, evalProfileSchema, logIn, logInThrottled, revokeMcpTokens, signUp, signupSchema, userForToken } from "../src/lib/auth";
 import { getDb } from "../src/lib/db";
 
 const post = (body: unknown, headers: Record<string, string> = {}) =>
@@ -49,6 +49,17 @@ it("doesn't let an assistant's token touch the account, and can revoke it", asyn
   const db = await getDb();
   await revokeMcpTokens(db, (await userForToken(db, token, "mcp"))!);
   expect(await userForToken(db, token, "mcp")).toBeNull();
+});
+
+it("lets a guest keep their profile by adding a login", async () => {
+  const db = await getDb();
+  const { user } = await createEvalUser(db, evalProfileSchema.parse({ diet: "jain", allergens: ["soy"] }));
+  await claimAccount(db, user, claimSchema.parse({ email: "Keep@Example.com", password: "long enough" }));
+  const back = await logIn(db, "keep@example.com", "long enough");
+  expect(back).toMatchObject({ id: user.id, diet: "jain", allergens: ["soy"] });
+  await expect(claimAccount(db, back, claimSchema.parse({ email: "x@example.com", password: "long enough" }))).rejects.toMatchObject({ code: "INVALID_INPUT" });
+  const { user: other } = await createEvalUser(db, evalProfileSchema.parse({ diet: "veg" }));
+  await expect(claimAccount(db, other, claimSchema.parse({ email: "keep@example.com", password: "long enough" }))).rejects.toMatchObject({ code: "EMAIL_TAKEN" });
 });
 
 it("rejects silly input without crashing", async () => {

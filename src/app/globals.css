@@ -262,7 +262,10 @@ dialog.profile { width: min(66rem, calc(100vw - 2rem)); padding: 0; display: non
 dialog.profile[open] { display: grid; height: min(46rem, calc(100dvh - 2rem)); }
 .profile > header { grid-column: 2; padding: 1.5rem 1.8rem .4rem; margin: 0; }
 .profile > aside { grid-area: 1 / 1 / 3 / 2; background: var(--leaf); color: #fff; padding: 1.8rem 1.6rem; display: grid; align-content: center; gap: 1rem; text-align: center; }
-.profile > form { overflow-y: auto; padding: .6rem 1.8rem 1.8rem; gap: 1.5rem; }
+.profile-body { overflow-y: auto; padding: .6rem 1.8rem 1.8rem; display: grid; gap: 1.5rem; align-content: start; }
+.profile-body form { gap: 1.5rem; }
+.profile-body .keep { background: #fdeaf3; border-radius: 16px; padding: 1.1rem 1.2rem 1.4rem; gap: .9rem; }
+.dialog-note { margin-left: auto; font-weight: 700; color: var(--leaf); min-width: 3.6rem; text-align: right; }
 .reach { font-size: 1.15rem; line-height: 1.3; }
 .reach strong { display: block; font: 400 4.6rem/.9 var(--display); color: var(--marigold); }
 legend { font-size: 1.2rem; font-weight: 800; margin-bottom: .55rem; }
@@ -292,5 +295,5 @@ form .chip { display: inline-flex; align-items: center; gap: .35rem; padding: .3
   .profile > aside { grid-area: 2 / 1; grid-template-columns: 6.5rem 1fr; padding: .8rem 1.2rem; text-align: left; gap: .2rem 1rem; }
   .profile > aside .thali { grid-row: span 2; }
   .reach strong { display: inline; font-size: 2.2rem; }
-  .profile > form { padding: 1.2rem; }
+  .profile-body { padding: 1.2rem; }
 }
