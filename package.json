@@ -13,7 +13,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "db:setup": "tsx scripts/db-setup.ts",
-    "eval": "tsx scripts/eval.ts"
+    "eval": "tsx scripts/eval.ts",
+    "lint": "eslint ."
   },
   "dependencies": {
     "@ai-sdk/google": "^4.0.147",
@@ -33,6 +34,8 @@
     "@types/pg": "^8.23.1",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
+    "eslint": "^9.39.5",
+    "eslint-config-next": "^16.5.3",
     "tsx": "^4.23.16",
     "typescript": "5.9",
     "vitest": "^5.1.2"

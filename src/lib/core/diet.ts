@@ -7,37 +7,55 @@ export const ALLERGENS = ["gluten", "dairy", "egg", "soy", "peanut", "tree_nut",
 export type Allergen = (typeof ALLERGENS)[number];
 
 const SYNONYMS: Record<Allergen, string[]> = {
-  gluten: ["wheat", "maida", "atta", "gehu", "gehun", "celiac", "coeliac"],
-  dairy: ["milk", "lactose", "paneer", "cheese", "butter", "ghee", "curd", "cream", "doodh", "dahi"],
+  gluten: ["wheat", "barley", "rye", "semolina", "suji", "sooji", "maida", "atta", "gehu", "gehun", "celiac", "coeliac"],
+  dairy: ["milk", "lactose", "whey", "casein", "yogurt", "yoghurt", "paneer", "cheese", "butter", "ghee", "curd", "cream", "doodh", "dahi"],
   egg: ["eggs", "anda", "ande"],
-  soy: ["soya", "soybean", "soy sauce"],
+  soy: ["soya", "soybean", "soyabean", "soy bean", "soya bean", "soy sauce"],
   peanut: ["peanuts", "groundnut", "groundnuts", "mungfali", "moongphali", "moongfali"],
   tree_nut: [
     "tree nut", "tree nuts", "treenut", "treenuts", "tree_nuts", "cashew", "cashews", "almond", "almonds",
-    "walnut", "walnuts", "pistachio", "pistachios", "kaju", "badam", "pista", "akhrot",
+    "walnut", "walnuts", "pistachio", "pistachios", "hazelnut", "hazelnuts", "pecan", "pecans", "macadamia", "dry fruits", "dry fruit", "kaju", "badam", "pista", "akhrot",
   ],
-  shellfish: ["prawn", "prawns", "shrimp", "shrimps", "crab", "crabs", "lobster", "crustacean", "crustaceans", "jhinga"],
+  shellfish: ["shell fish", "squid", "oyster", "oysters", "mussel", "mussels", "clam", "clams", "prawn", "prawns", "shrimp", "shrimps", "crab", "crabs", "lobster", "crustacean", "crustaceans", "jhinga"],
 };
 
 /** Every word a person might use for an allergen, mapped to the labels it covers. */
-export const ALLERGEN_TERMS: ReadonlyMap<string, readonly Allergen[]> = new Map<string, Allergen[]>([
-  ...ALLERGENS.flatMap((a) => [a, ...SYNONYMS[a]].map((term): [string, Allergen[]] => [term, [a]])),
+export const ALLERGEN_TERMS: ReadonlyMap<string, readonly string[]> = new Map<string, string[]>([
+  ...ALLERGENS.flatMap((a) => [a, ...SYNONYMS[a]].map((term): [string, string[]] => [term, [a]])),
   // A bare "nuts" is ambiguous, so it covers both kinds.
   ["nut", ["peanut", "tree_nut"]],
   ["nuts", ["peanut", "tree_nut"]],
+  // Named after something they don't contain.
+  ["soy milk", ["soy"]], ["almond milk", ["tree_nut"]], ["coconut milk", ["coconut"]], ["peanut butter", ["peanut"]],
+  // Fish has no label of its own, so it is matched by dish name.
+  ["seafood", ["shellfish", "fish"]],
+  ["sea food", ["shellfish", "fish"]],
 ]);
+const LONGEST_FIRST = [...ALLERGEN_TERMS.keys()].sort((a, b) => b.length - a.length);
+const NOISE = /\b(?:none|nothing|nil|na|no|not|any|all|to|of|am|i|im|severe|mild|allerg(?:y|ies|ic|en|ens)|intoleran(?:t|ce)|sensitiv(?:e|ity)|free|products?|items?|based)\b/g;
 
 /**
- * Turns user wording into menu labels. A term the menu doesn't label (say "sesame") is kept as is:
- * see allergenConflicts for how it is handled.
+ * Turns people's wording into menu labels: "Peanut allergy", "shell-fish" and "nuts, dairy" all work. Anything
+ * unrecognised is kept, so it can still be matched by dish name and reported as unverifiable, never dropped.
  */
 export function normalizeAllergens(input: readonly string[]): string[] {
   const out = new Set<string>();
-  for (const raw of input) {
-    const term = raw.trim().toLowerCase().replace(/[-\s]+/g, " ");
-    if (!term) continue;
-    const known = ALLERGEN_TERMS.get(term) ?? ALLERGEN_TERMS.get(term.replace(/ /g, "_"));
-    for (const a of known ?? [term]) out.add(a);
+  const NONE = /^\W*(?:n\/?a|nil|none|no|nothing)\W*$/i;
+  for (const entry of input.filter((s) => !NONE.test(s)).flatMap((s) => s.toLowerCase().split(/[,;/&+]|\band\b|\bor\b/))) {
+    let rest = ` ${entry.replace(/[^\p{L}\p{M}\d]+/gu, " ").trim()} `;
+    const whole = rest.trim();
+    if (!whole) continue;
+    let known = false;
+    for (const term of LONGEST_FIRST) {
+      const padded = ` ${term.replace(/_/g, " ")} `;
+      if (!rest.includes(padded)) continue;
+      rest = rest.replaceAll(padded, " ");
+      for (const label of ALLERGEN_TERMS.get(term)!) out.add(label);
+      known = true;
+    }
+    const unknown = rest.replace(NOISE, " ").replace(/\s+/g, " ").trim();
+    // Beside a known allergen only a short leftover is another one ("peanut sesame"). A long one is just talk.
+    if (unknown.length > 2 && (!known || !unknown.includes(" "))) out.add(unknown);
   }
   return [...out].sort();
 }
@@ -50,6 +68,9 @@ export type DishFacts = {
   jainFriendly: boolean;
   allergens: readonly string[];
 };
+
+/** Allergens the menu data says nothing about, so nobody can promise a dish is free of them. */
+export const unverifiable = (avoid: readonly string[]) => avoid.filter((a) => !isLabelled(a) && a !== "fish");
 
 /** For an allergen with no label we can still refuse a dish that is named after it ("fish" and Fish Fry). */
 export function allergenConflicts(dish: DishFacts, avoid: readonly string[]): string[] {

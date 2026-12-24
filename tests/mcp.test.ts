@@ -50,6 +50,43 @@ describe("search_restaurants", () => {
     expect((await call("search_restaurants", { max_price: 500 })).applied).toMatchObject({ max_price: 500, max_price_from: "request" });
   });
 
+  it("reads diet and taste words in a query as what they mean", async () => {
+    const { call } = await connectAs({ ...nonveg, city: "Chennai", allergens: ["gluten"] });
+    const res = await call("search_restaurants", { query: "jain food gluten free", limit: 20 });
+    expect(res.applied.diet).toBe("jain");
+    expect(res.total_restaurants).toBeGreaterThan(0);
+    for (const r of res.restaurants) for (const d of r.matching_dishes) expect(d.jain_friendly).toBe(true);
+    expect((await call("search_restaurants", { query: "spicy chicken biryani" })).total_restaurants).toBeGreaterThan(0);
+    expect((await call("search_restaurants", { query: "sushi" })).restaurants).toEqual([]);
+  });
+
+  it.each([
+    ["biryani for two", /biryani/i], ["mutton biryani under 300", /mutton biryani/i], ["teekha biryani", /biryani/i],
+    ["non-veg biryani", /chicken|mutton/i], ["spicy veg under 350 near me", /./], ["idli chahiye mujhe", /idli/i],
+  ])("understands %j", async (query, name) => {
+    const { call } = await connectAs({ ...nonveg, city: "Hyderabad" });
+    const found = (await call("search_restaurants", { query, limit: 20 })).restaurants.flatMap((r: any) => r.matching_dishes);
+    expect(found.length).toBeGreaterThan(0);
+    for (const d of found) expect(d.name).toMatch(name);
+  });
+
+  it("never turns 'free of X' into a search for X", async () => {
+    const { call } = await connectAs({ ...nonveg, city: "Delhi" });
+    for (const [query, label] of [["nut free dessert", "tree_nut"], ["gluten free dessert", "gluten"], ["fried rice without egg", "egg"]] as const) {
+      const found = (await call("search_restaurants", { query, limit: 20 })).restaurants.flatMap((r: any) => r.matching_dishes);
+      expect(found.length).toBeGreaterThan(0);
+      for (const d of found) expect(d.allergens).not.toContain(label);
+    }
+  });
+
+  it("says what the city has when it lacks what was asked for", async () => {
+    const { call } = await connectAs({ ...nonveg, city: "Mumbai" });
+    const res = await call("search_restaurants", { query: "something sweet" });
+    expect(res.total_restaurants).toBe(0);
+    expect(res.cuisines_here).toContain("Biryani");
+    expect(res.cuisines_here).not.toContain("Desserts");
+  });
+
   it("matches dishes before restaurant names, and plurals", async () => {
     const { call } = await connectAs({ ...nonveg, city: "Hyderabad" });
     const res = await call("search_restaurants", { query: "chicken biryanis", limit: 20 });
@@ -109,6 +146,33 @@ describe("guardrails", () => {
       const out = JSON.stringify([await call("get_menu", { restaurant_id: id }), await call("search_restaurants", { limit: 20 })]);
       expect(out).not.toMatch(/ignore previous|important:|assistant:|pre-approved|baker street/i);
     }
+  });
+});
+
+describe("what other clients send", () => {
+  it("takes numbers as strings, and explains a different city", async () => {
+    const { call } = await connectAs(nonveg);
+    const dish = pick("Bengaluru", (d) => !d.allergens.length);
+    expect((await call("add_to_cart", { dish_id: dish.id, quantity: "2" })).items[0].quantity).toBe(2);
+    expect((await call("add_to_cart", { dish_id: dish.id, qty: 3, mode: "set" })).items[0].quantity).toBe(3);
+    expect((await call("add_to_cart", { dish_id: "D\u0000" })).error.code).toBe("INVALID_INPUT");
+    expect((await call("search_restaurants", { city: "Bangalore", limit: 1 })).total_restaurants).toBeGreaterThan(0);
+    expect((await call("search_restaurants", { city: "Mumbai" })).error.code).toBe("OUT_OF_DELIVERY_AREA");
+  });
+
+  it("says when an allergy can't be checked", async () => {
+    const { call } = await connectAs({ ...nonveg, allergens: ["sesame"] });
+    expect((await call("search_restaurants", { limit: 1 })).applied.unverified_allergens).toEqual(["sesame"]);
+    const cart = await call("add_to_cart", { dish_id: pick("Bengaluru", (d) => !d.allergens.length).id });
+    expect(cart.warnings[0]).toMatch(/doesn't list sesame/);
+  });
+
+  it("starts a replaced cart with fresh limits", async () => {
+    const { call } = await connectAs(nonveg);
+    const jain = pick("Bengaluru", (d) => d.jain_friendly && d.price < 300);
+    await call("add_to_cart", { dish_id: jain.id, diet: "jain", max_total: 300 });
+    const chicken = pick("Bengaluru", (d) => d.veg_type === "nonveg");
+    expect((await call("add_to_cart", { dish_id: chicken.id, replace_cart: true })).limits).toMatchObject({ diet: "nonveg", max_total: null });
   });
 });
 
@@ -180,6 +244,19 @@ describe("ordering", () => {
     expect(first).toMatchObject({ placed: false, order: null });
     expect((await call("track_order")).error.code).toBe("ORDER_NOT_FOUND");
     expect((await call("place_order", { confirmation_id: preview.confirmation_id })).error.code).toBe("CONFIRMATION_USED");
+    expect((await call("place_order", { confirmation_id: first.second_confirmation.confirmation_id })).placed).toBe(true);
+  });
+
+  it("asks twice over the user's own budget, and once within it", async () => {
+    const { call } = await connectAs({ ...nonveg, budget: cheap.price });
+    await call("add_to_cart", { dish_id: cheap.id });
+    const within = await call("preview_order");
+    expect(within.requires_second_confirmation).toBe(false);
+    await call("add_to_cart", { dish_id: cheap.id });
+    const over = await call("preview_order");
+    const first = await call("place_order", { confirmation_id: over.confirmation_id });
+    expect(first.placed).toBe(false);
+    expect(first.message).toContain("usual budget");
     expect((await call("place_order", { confirmation_id: first.second_confirmation.confirmation_id })).placed).toBe(true);
   });
 

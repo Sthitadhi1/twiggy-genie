@@ -1,3 +1,9 @@
+export class ApiError extends Error {
+  constructor(message: string, readonly code?: string) {
+    super(message);
+  }
+}
+
 /** Calls our API and throws the server's own message when it refuses. */
 export async function api<T = unknown>(path: string, method = "GET", body?: unknown): Promise<T> {
   const res = await fetch(path, {
@@ -5,7 +11,7 @@ export async function api<T = unknown>(path: string, method = "GET", body?: unkn
     ...(body !== undefined && { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
   });
   const data = await res.json().catch(() => null);
-  if (!res.ok) throw new Error(data?.error?.message ?? "Twiggy didn't respond. Check your connection and try again.");
+  if (!res.ok) throw new ApiError(data?.error?.message ?? "Twiggy didn't respond. Check your connection and try again.", data?.error?.code);
   return data as T;
 }
 

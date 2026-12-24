@@ -14,6 +14,16 @@ const CORS = {
 const rpcError = (status: number, code: number, message: string, headers: Record<string, string> = {}) =>
   Response.json({ jsonrpc: "2.0", error: { code, message }, id: null }, { status, headers: { ...CORS, ...headers } });
 
+/**
+ * The SDK insists on both types by name, but curl and simple clients accept anything, or don't say. Built from
+ * scratch, because Next's request object can't be copied by the Request constructor.
+ */
+async function withAccept(req: Request): Promise<Request> {
+  const headers = new Headers(req.headers);
+  headers.set("accept", "application/json, text/event-stream");
+  return new Request(req.url, { method: "POST", headers, body: await req.text() });
+}
+
 /** Stateless Streamable HTTP: every request carries its own token, so any instance can answer it. */
 export async function POST(req: Request) {
   try {
@@ -25,7 +35,7 @@ export async function POST(req: Request) {
       });
     const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     await createMcpServer(db, user).connect(transport);
-    const res = await transport.handleRequest(req);
+    const res = await transport.handleRequest(await withAccept(req));
     const headers = new Headers(res.headers);
     for (const [k, v] of Object.entries(CORS)) headers.set(k, v);
     return new Response(res.body, { status: res.status, headers });

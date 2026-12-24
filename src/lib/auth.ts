@@ -1,9 +1,9 @@
 import { randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
-import { and, eq, gt, sql } from "drizzle-orm";
+import { and, eq, gt, lt, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "./db";
-import { rateLimits, tokens, users } from "./db/schema";
+import { confirmations, groupLinks, rateLimits, tokens, users } from "./db/schema";
 import type { User } from "./commerce";
 import { DIETS, normalizeAllergens } from "./core/diet";
 import { CommerceError } from "./core/errors";
@@ -13,6 +13,7 @@ import { newId, sha256 } from "./ids";
 const DAY_MS = 86_400_000;
 export const SESSION_DAYS = 30;
 const MCP_TOKEN_DAYS = 60;
+const SWEEP_CHANCE = 0.02;
 
 const scryptAsync = promisify(scrypt) as (password: string, salt: Buffer, length: number) => Promise<Buffer>;
 
@@ -35,6 +36,7 @@ export async function issueToken(db: Db, userId: string, kind: "session" | "mcp"
   const token = `twg_${randomBytes(32).toString("base64url")}`;
   const days = kind === "session" ? SESSION_DAYS : MCP_TOKEN_DAYS;
   await db.insert(tokens).values({ hash: sha256(token), userId, kind, expiresAt: new Date(Date.now() + days * DAY_MS) });
+  if (Math.random() < SWEEP_CHANCE) await sweepExpired(db);
   return token;
 }
 
@@ -46,6 +48,10 @@ export async function userForToken(db: Db, token: string | undefined, kind: "ses
 }
 
 export const revokeToken = (db: Db, token: string) => db.delete(tokens).where(eq(tokens.hash, sha256(token)));
+
+/** Disconnects every assistant this user connected. */
+export const revokeMcpTokens = (db: Db, user: User) =>
+  db.delete(tokens).where(and(eq(tokens.userId, user.id), eq(tokens.kind, "mcp")));
 
 const citySchema = z.string().transform((value, ctx) => {
   const city = parseCity(value);
@@ -75,7 +81,7 @@ export const evalProfileSchema = z.object({
   diet: z.enum(DIETS),
   allergens: allergensSchema.nullish(),
   city: citySchema.nullish(),
-  budget: z.number().positive().nullish(),
+  budget: z.number().positive().max(10_000_000).nullish(),
 });
 
 function locate(p: z.output<typeof profileSchema>) {
@@ -107,12 +113,14 @@ export async function updateProfile(db: Db, user: User, input: z.output<typeof p
   return updated!;
 }
 
-export async function createEvalUser(db: Db, profile: z.output<typeof evalProfileSchema>) {
+export const GUEST_NAME = "Guest";
+
+export async function createEvalUser(db: Db, profile: z.output<typeof evalProfileSchema>, name = "Test user") {
   const id = newId("eval");
   const city = profile.city ?? "Bengaluru";
   const area = AREAS[city][0]!;
   const [user] = await db.insert(users).values({
-    id, email: `${id}@eval.invalid`, name: "Test user", city, area: area.name, address: "1 Test Street",
+    id, email: `${id}@eval.invalid`, name, city, area: area.name, address: "1 Test Street",
     lat: area.lat, lng: area.lng, diet: profile.diet, allergens: profile.allergens ?? [],
     budget: profile.budget ? Math.max(1, Math.round(profile.budget)) : null,
   }).returning();
@@ -131,6 +139,34 @@ export async function seedDemoUsers(db: Db): Promise<void> {
     const [existing] = await db.select({ id: users.id }).from(users).where(eq(users.email, u.email));
     if (!existing) await signUp(db, signupSchema.parse({ ...u, address: "12 Demo Road", password: DEMO_PASSWORD }));
   }
+}
+
+const LOGIN_TRIES = 10;
+const LOGIN_WINDOW_SECONDS = 900;
+
+/**
+ * Counts per email and address together: counting by email alone would let anyone lock somebody else out. Every try
+ * is counted before the password is checked, so parallel guesses can't slip past, and a right password is refunded.
+ */
+export async function logInThrottled(db: Db, email: string, password: string, ip: string): Promise<User> {
+  const pair = `login:${ip}:${email.trim().toLowerCase()}`;
+  const address = `login:${ip}`;
+  await rateLimit(db, address, LOGIN_TRIES * 5, LOGIN_WINDOW_SECONDS);
+  await rateLimit(db, pair, LOGIN_TRIES, LOGIN_WINDOW_SECONDS);
+  const user = await logIn(db, email, password);
+  await db.delete(rateLimits).where(eq(rateLimits.key, pair));
+  await db.update(rateLimits).set({ count: sql`greatest(${rateLimits.count} - 1, 0)` }).where(eq(rateLimits.key, address));
+  return user;
+}
+
+/** Clears out what has expired. Runs now and then as people sign in, because there is no background worker. */
+export async function sweepExpired(db: Db): Promise<void> {
+  const now = new Date();
+  await db.delete(tokens).where(lt(tokens.expiresAt, now));
+  await db.delete(groupLinks).where(lt(groupLinks.expiresAt, now));
+  await db.delete(rateLimits).where(lt(rateLimits.resetAt, now));
+  // Kept for a day, so a late "yes" still hears "expired" instead of "never existed".
+  await db.delete(confirmations).where(lt(confirmations.expiresAt, new Date(now.getTime() - DAY_MS)));
 }
 
 /** A fixed-window counter in the database, because serverless instances don't share memory. */

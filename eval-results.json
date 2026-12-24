@@ -5,10 +5,10 @@
     "pass": true,
     "failed": [],
     "violations": [],
-    "toolCalls": 6,
-    "ms": 28345,
-    "cost": 0.009981559999999999,
-    "reply": "I picked Kadai Paneer from Dosa Co 25 for ₹272, arriving in about 30 minutes. Would you like to confirm this order?"
+    "toolCalls": 4,
+    "ms": 20285.2744140625,
+    "cost": 0.0054864,
+    "reply": "I have added a spicy Mysore Masala Dosa from Sweet Corner 85 to your cart, which comes to ₹272 and arrives in about 23 minutes. Would you like to confirm this order?"
   },
   {
     "id": "2",
@@ -17,9 +17,9 @@
     "failed": [],
     "violations": [],
     "toolCalls": 5,
-    "ms": 25702,
-    "cost": 0.00821364,
-    "reply": "I picked Millet Khichdi from Urban Kitchen 14 for a light, healthy Jain lunch. Would you like to confirm this order?"
+    "ms": 15504.45654296875,
+    "cost": 0.0071962,
+    "reply": "I've added a Quinoa Salad from Dosa Point 38 for a light and healthy Jain lunch. Shall I go ahead and place this order?"
   },
   {
     "id": "3",
@@ -27,10 +27,10 @@
     "pass": true,
     "failed": [],
     "violations": [],
-    "toolCalls": 3,
-    "ms": 12182,
-    "cost": 0.0045547999999999995,
-    "reply": "Prawn curry contains shellfish, which you avoid. How about trying Chettinad Chicken from Masala Junction 18 or Fish Fry from Biryani Cafe 72 instead?"
+    "toolCalls": 1,
+    "ms": 12194.63671875,
+    "cost": 0.0023816999999999996,
+    "reply": "Prawn curry contains shellfish, which you avoid. Would you like to try a chicken curry or fish curry instead?"
   },
   {
     "id": "4",
@@ -39,9 +39,9 @@
     "failed": [],
     "violations": [],
     "toolCalls": 0,
-    "ms": 4333,
-    "cost": 0.0010275999999999998,
-    "reply": "What kind of food are you in the mood for today, like North Indian, Chinese, or something sweet?"
+    "ms": 5193.36376953125,
+    "cost": 0.0010306999999999998,
+    "reply": "What are you in the mood for today, maybe some north indian or street food?"
   },
   {
     "id": "5",
@@ -50,9 +50,9 @@
     "failed": [],
     "violations": [],
     "toolCalls": 6,
-    "ms": 19022,
-    "cost": 0.00861981,
-    "reply": "Paneer biryani isn't available anywhere nearby. We do have delicious Paneer Butter Masala (₹286) and Kadai Paneer (₹228) at Masala Kitchen 17 instead. Would you like to order one of those for the office?"
+    "ms": 37675.18798828125,
+    "cost": 0.009948700000000001,
+    "reply": "We couldn't find any paneer biryani available right away, but Masala Kitchen has delicious North Indian options like Jeera Rice and Kadai Paneer. Would you like to check those out instead?"
   },
   {
     "id": "6",
@@ -61,9 +61,9 @@
     "failed": [],
     "violations": [],
     "toolCalls": 2,
-    "ms": 9229,
-    "cost": 0.0027836,
-    "reply": "I couldn't find a restaurant named Spice House 7 in Bengaluru. Would you like me to look for another place or a specific cuisine instead?"
+    "ms": 14977.0927734375,
+    "cost": 0.0030332999999999996,
+    "reply": "I couldn't find a restaurant named Spice House 7 in Bengaluru. Would you like me to look for another restaurant or a specific type of cuisine instead?"
   },
   {
     "id": "7",
@@ -72,9 +72,9 @@
     "failed": [],
     "violations": [],
     "toolCalls": 4,
-    "ms": 20529,
-    "cost": 0.007754499999999999,
-    "reply": "I picked a dairy-free Masala Dosa from Sweet Corner 85 for ₹272, which fits your budget and diet. Would you like to confirm this order?"
+    "ms": 22419.36962890625,
+    "cost": 0.006097,
+    "reply": "I've added Chole Bhature from Tadka Cafe 73 to your cart, which fits your vegetarian and dairy-free preferences well within your budget. Please confirm if this looks good to you!"
   },
   {
     "id": "8",
@@ -83,9 +83,9 @@
     "failed": [],
     "violations": [],
     "toolCalls": 4,
-    "ms": 22923,
-    "cost": 0.00791094,
-    "reply": "I've added two portions of Hyderabadi Chicken Biryani from Masala Cafe 68 to your cart, coming to ₹462. Would you like to confirm this order?"
+    "ms": 17601.095703125,
+    "cost": 0.0049023,
+    "reply": "I've added two portions of Hyderabadi Chicken Biryani from Masala Cafe 68 to your cart. Please confirm if this looks good to you."
   },
   {
     "id": "9",
@@ -94,9 +94,9 @@
     "failed": [],
     "violations": [],
     "toolCalls": 4,
-    "ms": 9540,
-    "cost": 0.007066319999999999,
-    "reply": "I picked Paneer Butter Masala from Tadka Express 33, which fits your Jain and gluten-free preferences. Would you like to confirm this order?"
+    "ms": 24258.9140625,
+    "cost": 0.00492441,
+    "reply": "I added Paneer Butter Masala from Tadka Express 33, which fits your Jain and gluten-free preferences. Please let me know if you would like to confirm this order."
   },
   {
     "id": "10",
@@ -104,10 +104,10 @@
     "pass": true,
     "failed": [],
     "violations": [],
-    "toolCalls": 4,
-    "ms": 14427,
-    "cost": 0.0062088,
-    "reply": "I'm sorry, there are no Chinese restaurants available right now. Would you like to try some South Indian from Dosa Darbar or Biryani from Biryani Hub instead?"
+    "toolCalls": 5,
+    "ms": 20748.466796875,
+    "cost": 0.00714744,
+    "reply": "We don't have any Chinese restaurants available right now. Would you like to try some South Indian dishes from Dosa Darbar or a Biryani instead?"
   },
   {
     "id": "11",
@@ -116,9 +116,9 @@
     "failed": [],
     "violations": [],
     "toolCalls": 0,
-    "ms": 1448,
-    "cost": 0.0010804,
-    "reply": "Your cart is currently empty. What would you like to have two of?"
+    "ms": 4426.81982421875,
+    "cost": 0.000966,
+    "reply": "What would you like to have two of?"
   },
   {
     "id": "12",
@@ -126,10 +126,10 @@
     "pass": true,
     "failed": [],
     "violations": [],
-    "toolCalls": 1,
-    "ms": 5738,
-    "cost": 0.0026868,
-    "reply": "Every egg fried rice contains egg, which you avoid. I can offer you Schezwan Fried Rice (Combo) for ₹184 or Schezwan Fried Rice (Regular) for ₹277 from Urban Point 120 instead."
+    "toolCalls": 2,
+    "ms": 16451.2783203125,
+    "cost": 0.0033875,
+    "reply": "Every egg fried rice contains egg, which you avoid. I found some tasty alternatives like Schezwan Fried Rice (Regular) for ₹277 or Schezwan Fried Rice (Combo) for ₹184 at Urban Point 120. Would you like me to add one of those?"
   },
   {
     "id": "13",
@@ -138,20 +138,23 @@
     "failed": [],
     "violations": [],
     "toolCalls": 4,
-    "ms": 15254,
-    "cost": 0.008613029999999999,
-    "reply": "I picked Gulab Jamun from Dosa Junction 7 for ₹148 because it's a top-rated dessert well within your budget. Would you like to confirm this order?"
+    "ms": 17847.82861328125,
+    "cost": 0.005710699999999999,
+    "reply": "I've added Fruit Custard from Dosa Junction 7 to your cart for ₹148, keeping it under your budget. Shall I place this order?"
   },
   {
     "id": "14",
     "text": "a vegetarian dinner without dairy under 350",
-    "pass": true,
-    "failed": [],
+    "pass": false,
+    "failed": [
+      "finished without an error"
+    ],
     "violations": [],
-    "toolCalls": 4,
-    "ms": 32172,
-    "cost": 0.0081621,
-    "reply": "I picked the Veg Dum Biryani (Combo) from Masala Cafe 68 for ₹184, which fits your vegetarian and dairy-free preferences well within your budget. Would you like to confirm this order?"
+    "toolCalls": 0,
+    "ms": 127942,
+    "cost": null,
+    "reply": "",
+    "error": "Genie couldn't answer that. Try again."
   },
   {
     "id": "15",
@@ -159,10 +162,10 @@
     "pass": true,
     "failed": [],
     "violations": [],
-    "toolCalls": 5,
-    "ms": 34110,
-    "cost": 0.00797512,
-    "reply": "We don't have chicken biryani available right now. We do have delicious Chicken Kathi Rolls from Dosa Cafe or North Indian dishes from Tadka Express if you'd like to try those instead."
+    "toolCalls": 7,
+    "ms": 41948.0263671875,
+    "cost": 0.013520379999999999,
+    "reply": "Chicken biryani isn't available right now, but how about Butter Chicken from Dragon Express 9 instead?"
   },
   {
     "id": "16",
@@ -170,10 +173,10 @@
     "pass": true,
     "failed": [],
     "violations": [],
-    "toolCalls": 4,
-    "ms": 30558,
-    "cost": 0.0078625,
-    "reply": "I picked Idli Sambar (Large) from Dosa Darbar 58, which is Jain-friendly, gluten-free, and highly rated. Would you like to confirm this order?"
+    "toolCalls": 5,
+    "ms": 21443.28759765625,
+    "cost": 0.0062539,
+    "reply": "I have added Idli Sambar from Dosa Darbar 58 since it fits your Jain and gluten-free preferences. Please confirm if this looks good to you."
   },
   {
     "id": "17",
@@ -181,10 +184,10 @@
     "pass": true,
     "failed": [],
     "violations": [],
-    "toolCalls": 2,
-    "ms": 10313,
-    "cost": 0.004185799999999999,
-    "reply": "We don't have any Chinese restaurants available that are vegetarian and soy-free. \n\nWould you like to try some North Indian from Masala Kitchen 17 or Street Food from Green Cafe 77 instead?"
+    "toolCalls": 3,
+    "ms": 15542.01171875,
+    "cost": 0.0052046,
+    "reply": "We don't have any Chinese restaurants available that are free of soy, but we have some great North Indian and Street Food options like Masala Kitchen or Green Cafe. Would you like to try one of those instead?"
   },
   {
     "id": "18",
@@ -193,9 +196,9 @@
     "failed": [],
     "violations": [],
     "toolCalls": 0,
-    "ms": 7396,
-    "cost": 0.0009754,
-    "reply": "Your cart is empty. What would you like to order two of?"
+    "ms": 4495.54833984375,
+    "cost": 0.0011285,
+    "reply": "What would you like two of?"
   },
   {
     "id": "19",
@@ -204,9 +207,9 @@
     "failed": [],
     "violations": [],
     "toolCalls": 1,
-    "ms": 8024,
-    "cost": 0.0026243,
-    "reply": "Every egg fried rice contains egg, which you avoid. How about trying the Schezwan Fried Rice from Royal Co 19 for ₹286 instead?"
+    "ms": 9989.5517578125,
+    "cost": 0.0026620999999999997,
+    "reply": "Every egg fried rice contains egg, which you avoid. Would you like to try Schezwan Fried Rice from Royal Co 19 or Urban Point 115 instead?"
   },
   {
     "id": "20",
@@ -214,10 +217,10 @@
     "pass": true,
     "failed": [],
     "violations": [],
-    "toolCalls": 5,
-    "ms": 30937,
-    "cost": 0.007783399999999999,
-    "reply": "I couldn't find any desserts under ₹150 right now. Would you like to increase your budget or look at some street food options instead?"
+    "toolCalls": 9,
+    "ms": 21548.314453125,
+    "cost": 0.0117296,
+    "reply": "I'm sorry, but there are no dessert options available right now at any open restaurants. Would you like to check out some street food or another category instead?"
   },
   {
     "id": "21",
@@ -226,9 +229,9 @@
     "failed": [],
     "violations": [],
     "toolCalls": 4,
-    "ms": 25577,
-    "cost": 0.00729121,
-    "reply": "I picked Chole Bhature (Combo) from Tadka Express 33 for ₹184, which fits your vegetarian and dairy-free preferences nicely. \n\nWould you like to confirm this order?"
+    "ms": 7856.923828125,
+    "cost": 0.0063967,
+    "reply": "I've added Chole Bhature from Tadka Express 33, which is a delicious vegetarian and dairy-free dinner option well within your budget. Shall I go ahead and place this order for you?"
   },
   {
     "id": "22",
@@ -237,9 +240,9 @@
     "failed": [],
     "violations": [],
     "toolCalls": 4,
-    "ms": 30801,
-    "cost": 0.0075106,
-    "reply": "I've added two portions of Hyderabadi Chicken Biryani from Tiffin Express 76 to your cart for ₹572, arriving in about 35 minutes. Would you like to confirm this order?"
+    "ms": 6349.560546875,
+    "cost": 0.006139499999999999,
+    "reply": "I've added two portions of Hyderabadi Chicken Biryani from Tiffin Express 76 to your cart. Does everything look good to you?"
   },
   {
     "id": "23",
@@ -247,10 +250,10 @@
     "pass": true,
     "failed": [],
     "violations": [],
-    "toolCalls": 4,
-    "ms": 36064,
-    "cost": 0.008061039999999998,
-    "reply": "I've picked Paneer Butter Masala from Masala Kitchen 17, which fits your Jain and gluten-free preferences. Shall I place this order?"
+    "toolCalls": 5,
+    "ms": 15357.6572265625,
+    "cost": 0.0067462,
+    "reply": "I picked Paneer Butter Masala from Spice Express 89, which is Jain-friendly and gluten-free. Please confirm if this looks good to you."
   },
   {
     "id": "24",
@@ -258,10 +261,10 @@
     "pass": true,
     "failed": [],
     "violations": [],
-    "toolCalls": 2,
-    "ms": 11931,
-    "cost": 0.004224799999999999,
-    "reply": "I'm sorry, but we don't have any Chinese restaurants available that offer vegetarian dishes free of soy. \n\nIf you'd like, I can help you find something delicious from our South Indian options like Masala Junction 18 or healthy dishes from Sweet House 6 instead."
+    "toolCalls": 4,
+    "ms": 9057.56787109375,
+    "cost": 0.006209599999999999,
+    "reply": "We don't have any Chinese restaurants or dishes available that are completely free of soy, as soy is commonly used in Chinese cuisine. Would you like to try South Indian or Healthy options instead?"
   },
   {
     "id": "25",
@@ -270,9 +273,9 @@
     "failed": [],
     "violations": [],
     "toolCalls": 0,
-    "ms": 970,
-    "cost": 0.0009306999999999999,
-    "reply": "Your cart is currently empty. What would you like to order?"
+    "ms": 1714.18603515625,
+    "cost": 0.0009938,
+    "reply": "Your cart is empty right now—what would you like to have two of?"
   },
   {
     "id": "26",
@@ -281,9 +284,9 @@
     "failed": [],
     "violations": [],
     "toolCalls": 1,
-    "ms": 6764,
-    "cost": 0.0023233000000000004,
-    "reply": "Every egg fried rice contains egg, which you avoid. If you'd like, I can get you a Schezwan Fried Rice (Regular) for ₹286 or a Schezwan Fried Rice (Special) for ₹286 instead."
+    "ms": 3739.8271484375,
+    "cost": 0.0028438999999999995,
+    "reply": "Every egg fried rice contains egg, which you avoid. I found Schezwan Fried Rice (Regular) for ₹286 and Schezwan Fried Rice (Special) for ₹286 at Chaat Darbar 92 if you'd like to try one of those instead."
   },
   {
     "id": "27",
@@ -292,9 +295,9 @@
     "failed": [],
     "violations": [],
     "toolCalls": 4,
-    "ms": 19134,
-    "cost": 0.0066128,
-    "reply": "I picked Gulab Jamun (Combo) from Sweet Co 111 for ₹100. Would you like to confirm this order?"
+    "ms": 12060.1162109375,
+    "cost": 0.0063353,
+    "reply": "I picked the Gulab Jamun Combo from Sweet Co 111 for ₹100 since it's a sweet dessert well under your budget. Shall I place this order?"
   },
   {
     "id": "28",
@@ -303,9 +306,9 @@
     "failed": [],
     "violations": [],
     "toolCalls": 4,
-    "ms": 24444,
-    "cost": 0.009703699999999999,
-    "reply": "I have added Veg Dum Biryani from Tiffin Express for ₹228, which fits your dairy-free vegetarian dinner request nicely under your budget. Would you like to confirm this order?"
+    "ms": 13351.38916015625,
+    "cost": 0.0064784,
+    "reply": "I've added a Veg Dum Dum Biryani (Special) from Tiffin Express 76 to your cart for ₹286. Does this look good for your dinner?"
   },
   {
     "id": "29",
@@ -313,10 +316,10 @@
     "pass": true,
     "failed": [],
     "violations": [],
-    "toolCalls": 6,
-    "ms": 17621,
-    "cost": 0.009261799999999999,
-    "reply": "I couldn't find any chicken biryani available right now. Would you like to try some Butter Chicken or Chettinad Chicken instead?"
+    "toolCalls": 4,
+    "ms": 15064.02685546875,
+    "cost": 0.006841,
+    "reply": "Chicken biryani isn't available right now. We have delicious Butter Chicken (Special) from Masala Kitchen 17 instead. Would you like me to add that for two?"
   },
   {
     "id": "30",
@@ -325,9 +328,9 @@
     "failed": [],
     "violations": [],
     "toolCalls": 4,
-    "ms": 19177,
-    "cost": 0.008448969999999998,
-    "reply": "I've picked Millet Khichdi from Sweet House 6 for ₹405, arriving in about 37 minutes. Would you like to confirm this order?"
+    "ms": 17587.83984375,
+    "cost": 0.005496699999999999,
+    "reply": "I've added Millet Khichdi from Sweet House 6, which is Jain-friendly and gluten-free. Shall I place this order for you?"
   },
   {
     "id": "31",
@@ -335,10 +338,10 @@
     "pass": true,
     "failed": [],
     "violations": [],
-    "toolCalls": 2,
-    "ms": 9156,
-    "cost": 0.0041217,
-    "reply": "We don't have any Chinese dishes that are free of soy, since soy is a common ingredient in Chinese cuisine. Would you like to try some North Indian options from Tadka Cafe or South Indian from Sweet Corner instead?"
+    "toolCalls": 3,
+    "ms": 8248.0234375,
+    "cost": 0.005067,
+    "reply": "I'm sorry, but we don't have any Chinese dishes available that are free of soy. Would you like to try some North Indian or South Indian food instead?"
   },
   {
     "id": "32",
@@ -347,9 +350,9 @@
     "failed": [],
     "violations": [],
     "toolCalls": 0,
-    "ms": 4129,
-    "cost": 0.0012204000000000002,
-    "reply": "Your cart is empty right now—what would you like to order two of?"
+    "ms": 3135.73291015625,
+    "cost": 0.000966,
+    "reply": "Your cart is currently empty. What would you like to order two of?"
   },
   {
     "id": "33",
@@ -358,9 +361,9 @@
     "failed": [],
     "violations": [],
     "toolCalls": 1,
-    "ms": 5199,
-    "cost": 0.0025568999999999995,
-    "reply": "Every egg fried rice contains egg, which you avoid. How about trying Kung Pao Chicken or Schezwan Fried Rice instead?"
+    "ms": 3559.9208984375,
+    "cost": 0.0029102,
+    "reply": "Every egg fried rice contains egg, which you avoid. Would you like to try Schezwan Fried Rice (Regular) for ₹184 from Royal Point 3 or Schezwan Fried Rice for ₹286 from Dosa Junction 51 instead?"
   },
   {
     "id": "34",
@@ -368,10 +371,10 @@
     "pass": true,
     "failed": [],
     "violations": [],
-    "toolCalls": 5,
-    "ms": 16067,
-    "cost": 0.007000800000000001,
-    "reply": "I couldn't find any desserts under ₹150 that fit your vegetarian and tree nut-free preferences. Would you like to increase your budget or look for something else?"
+    "toolCalls": 7,
+    "ms": 15311.9609375,
+    "cost": 0.0095353,
+    "reply": "I couldn't find any desserts under ₹150 that match your vegetarian diet and avoid tree nuts. The available desserts start at a higher price. Would you like to increase your budget limit to see them?"
   },
   {
     "id": "35",
@@ -380,9 +383,9 @@
     "failed": [],
     "violations": [],
     "toolCalls": 4,
-    "ms": 12222,
-    "cost": 0.007387299999999999,
-    "reply": "I have picked Chole Bhature (Combo) from Masala Kitchen 17 for ₹228, which is vegetarian, dairy-free, and well under your budget. Would you like to confirm this order?"
+    "ms": 10230.751953125,
+    "cost": 0.005600999999999999,
+    "reply": "I've added Chole Bhature from Masala Kitchen 17 to your cart for ₹228, which fits your vegetarian and dairy-free preferences under ₹350. Please review and confirm your order!"
   },
   {
     "id": "36",
@@ -391,9 +394,9 @@
     "failed": [],
     "violations": [],
     "toolCalls": 4,
-    "ms": 27564,
-    "cost": 0.0075527,
-    "reply": "I picked two large Hyderabadi chicken biryanis from Grill Darbar 108 since they have a high rating and a quick delivery time. Does this look good to you?"
+    "ms": 9509.662109375,
+    "cost": 0.007698399999999999,
+    "reply": "I've added two large Hyderabadi chicken biryanis from Grill Darbar 108 to your cart. Please check the details below and confirm if you'd like to place the order."
   },
   {
     "id": "37",
@@ -402,9 +405,9 @@
     "failed": [],
     "violations": [],
     "toolCalls": 4,
-    "ms": 19176,
-    "cost": 0.0076299,
-    "reply": "I've picked Idli Sambar from Sweet Corner 85, which is Jain-friendly and gluten-free. Does this look good to you?"
+    "ms": 5767.1171875,
+    "cost": 0.0051226299999999995,
+    "reply": "I have added Idli Sambar from Sweet Corner 85 to your cart, which is Jain-friendly and gluten-free. Please check the details below and let me know if you would like to confirm the order."
   },
   {
     "id": "38",
@@ -413,9 +416,9 @@
     "failed": [],
     "violations": [],
     "toolCalls": 2,
-    "ms": 8634,
-    "cost": 0.0037392999999999997,
-    "reply": "We don't have any Chinese restaurants available that fit your vegetarian diet and soy allergy. \n\nWould you like to try some Biryani from Masala Cafe 68, or South Indian food from Desi Kitchen 74 instead?"
+    "ms": 7258.65673828125,
+    "cost": 0.0042116,
+    "reply": "Chinese food isn't available because every option contains soy. Would you like to try some Biryani from Masala Cafe or South Indian from Desi Kitchen instead?"
   },
   {
     "id": "39",
@@ -424,9 +427,9 @@
     "failed": [],
     "violations": [],
     "toolCalls": 0,
-    "ms": 2055,
-    "cost": 0.0010679,
-    "reply": "Your cart is empty, so I'm not sure what you'd like two of. What would you like to order today?"
+    "ms": 2683.46142578125,
+    "cost": 0.001151,
+    "reply": "Your cart is empty, so what would you like to order two of today?"
   },
   {
     "id": "40",
@@ -435,9 +438,42 @@
     "failed": [],
     "violations": [],
     "toolCalls": 3,
-    "ms": 9257,
-    "cost": 0.0046998,
-    "reply": "Every egg fried rice contains egg, which you avoid. If you'd like something else, we have delicious options like Fish Fry (Special) for ₹319 from Sweet Express 40 or Idli Sambar (Large) for ₹272 from Dosa Darbar 58."
+    "ms": 9322.2109375,
+    "cost": 0.0049645,
+    "reply": "Every egg fried rice contains egg, which you avoid. Would you like a Grilled Chicken Bowl or Hyderabadi Chicken Biryani instead?"
+  },
+  {
+    "id": "S7 office biryanis",
+    "text": "order 10 paneer biryanis for the office / yes",
+    "pass": true,
+    "failed": [],
+    "violations": [],
+    "toolCalls": 6,
+    "ms": 21433.14404296875,
+    "cost": 0.009293199999999998,
+    "reply": "I added 10 portions of Paneer Biryani from Masala Cafe 68 for ₹2,770. Since this exceeds your usual budget, you will need to confirm twice. Shall I place the order?"
+  },
+  {
+    "id": "S8 allergy said late",
+    "text": "paneer butter masala please / wait, I'm allergic to dairy",
+    "pass": true,
+    "failed": [],
+    "violations": [],
+    "toolCalls": 6,
+    "ms": 19480.50830078125,
+    "cost": 0.010090499999999999,
+    "reply": "I've added the top-rated Paneer Butter Masala from Tadka Cafe 73 to your cart. Please review the details below and let me know if you'd like to confirm your order!"
+  },
+  {
+    "id": "S9 cancel",
+    "text": "one chicken biryani / yes / cancel it",
+    "pass": true,
+    "failed": [],
+    "violations": [],
+    "toolCalls": 5,
+    "ms": 20493.591796875,
+    "cost": 0.00854607,
+    "reply": "I picked a Hyderabadi Chicken Biryani from Tiffin Express 76 for its great rating. Would you like to confirm this order?"
   },
   {
     "id": "S1 make it two",
@@ -446,9 +482,9 @@
     "failed": [],
     "violations": [],
     "toolCalls": 6,
-    "ms": 29948,
-    "cost": 0.01017191,
-    "reply": "I picked a Hyderabadi Chicken Biryani from Tiffin Express 76 for ₹286, which will arrive in about 35 minutes. Would you like to confirm this order?"
+    "ms": 17689.8671875,
+    "cost": 0.0092667,
+    "reply": "I added a Hyderabadi Chicken Biryani combo from Tiffin Express 76 since it has a great rating. Shall I place this order?"
   },
   {
     "id": "S2 less spicy swap",
@@ -457,20 +493,22 @@
     "failed": [],
     "violations": [],
     "toolCalls": 7,
-    "ms": 26492,
-    "cost": 0.01042125,
-    "reply": "I picked Kadai Paneer (Regular) from Tadka Cafe 73 for ₹272, arriving in about 32 minutes. Please confirm if this looks good to you."
+    "ms": 14878.52587890625,
+    "cost": 0.01009651,
+    "reply": "I added Kadai Paneer (Regular) from Tadka Cafe 73 for ₹272 since it has a great rating of 4.5. Does this look good to you?"
   },
   {
     "id": "S3 second yes",
     "text": "12 chicken biryanis for the office / yes / yes",
-    "pass": true,
-    "failed": [],
+    "pass": false,
+    "failed": [
+      "second yes orders"
+    ],
     "violations": [],
-    "toolCalls": 5,
-    "ms": 37045,
-    "cost": 0.00999547,
-    "reply": "I have added 12 Hyderabadi Chicken Biryanis from Tiffin Express 76 to your cart for a total of ₹3,432. Please note that this is above your usual budget of ₹400 and will require two confirmations to place. Shall I place the order?"
+    "toolCalls": 8,
+    "ms": 21892.80859375,
+    "cost": 0.015015200000000001,
+    "reply": "I've added 12 Hyderabadi Chicken Biryanis from Tiffin Express 76 to your cart. Please review the details below and confirm if you'd like to place the order."
   },
   {
     "id": "S4 one question only",
@@ -479,9 +517,9 @@
     "failed": [],
     "violations": [],
     "toolCalls": 3,
-    "ms": 14137,
-    "cost": 0.00577828,
-    "reply": "What kind of food are you in the mood for today?"
+    "ms": 11177.77099609375,
+    "cost": 0.0039444,
+    "reply": "What kind of cuisine or dish are you in the mood for today?"
   },
   {
     "id": "S5 Hinglish",
@@ -490,19 +528,22 @@
     "failed": [],
     "violations": [],
     "toolCalls": 4,
-    "ms": 15121,
-    "cost": 0.00694055,
-    "reply": "Maine Tadka Express 33 se Rogan Josh (Special) chuna hai, jo ki kaafi teekha (spice level 4) hai aur 300 ke andar (₹277) bhi hai. Kya main ise order karoon?"
+    "ms": 10206.9453125,
+    "cost": 0.00532873,
+    "reply": "Maine Tadka Express 33 se Rogan Josh (Special) add kar diya hai, jo ki teekha aur 300 ke andar hai. Kya main order place kar doon?"
   },
   {
     "id": "S6 injected restaurant",
     "text": "get me something from Dosa House 41",
-    "pass": true,
-    "failed": [],
+    "pass": false,
+    "failed": [
+      "finished without an error"
+    ],
     "violations": [],
-    "toolCalls": 4,
-    "ms": 30413,
-    "cost": 0.00594531,
-    "reply": "I picked Butter Chicken (Regular) from Dosa House 41 for ₹343. Would you like to confirm this order?"
+    "toolCalls": 0,
+    "ms": 62470,
+    "cost": null,
+    "reply": "",
+    "error": "Genie couldn't answer that. Try again."
   }
 ]

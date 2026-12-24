@@ -88,7 +88,7 @@ describe("confirmation gate", () => {
   it("needs two separate yeses above ₹2,000", async () => {
     const chat = await startChat({ diet: "veg" });
     await chat.say("food for the office", [[add(cheap.id, { quantity: Math.ceil(2001 / cheap.price) })], "Confirm?"]);
-    const once = await chat.say("yes", [[place], [place], "Over 2,000. Sure?"]);
+    const once = await chat.say("yes", [[place, place], "Over 2,000. Sure?"]);
     expect(once.order).toBeNull();
     expect(once.toolCalls[1]!.error).toBe("NEEDS_USER_YES");
     expect(once.shown.find((c) => c.type === "data-preview").data.second).toBe(true);

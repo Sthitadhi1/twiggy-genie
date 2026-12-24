@@ -8,7 +8,7 @@ Three pieces, one Next.js app:
 
 - **Commerce API**: restaurants, menus, carts, orders and an order-status simulator, seeded from the supplied dataset.
 - **MCP server** at `/mcp`: Streamable HTTP, one bearer token per user, eight typed tools.
-- **Genie**: a streaming web chat with visible tool calls, a live cart and live order tracking. It uses the same MCP tools.
+- **Genie**: a streaming web chat with visible tool calls, a cart that fills up as a thali, and live order tracking. It uses the same MCP tools.
 
 The rules that keep an order safe (allergens, diet, closed restaurants, confirmation, the ₹2,000 double check) are code in the commerce layer. No client or model can skip them. [ARCHITECTURE.md](ARCHITECTURE.md) explains how.
 
@@ -18,7 +18,7 @@ The rules that keep an order safe (allergens, diet, closed restaurants, confirma
 
 | How | Details |
 | --- | --- |
-| No account | Press "Try it without an account" |
+| No account | Type what you want on the home page and press "Feed me". Pick a diet, city and allergy there if you like |
 | Vegetarian, peanut allergy, Bengaluru, budget ₹400 | `veg@twiggy.example` / `twiggy-demo-2026` |
 | Non-vegetarian, Hyderabad, budget ₹600 | `nonveg@twiggy.example` / `twiggy-demo-2026` |
 
@@ -73,7 +73,7 @@ npx @modelcontextprotocol/inspector --cli https://YOUR-APP/mcp --transport http 
 | `add_to_cart` | Adds a dish. `mode: "set"` changes the quantity, and 0 removes it |
 | `view_cart` | Items, total, delivery time, warnings |
 | `preview_order` | Checks everything and returns a `confirmation_id`, valid for 10 minutes and this exact cart |
-| `place_order` | Needs that id. Above ₹2,000 it returns a second id instead, for a second yes |
+| `place_order` | Needs that id. Above ₹2,000, or over the user's usual budget, it returns a second id instead, for a second yes |
 | `track_order` | Status and history |
 | `cancel_order` | Until the kitchen starts preparing |
 
@@ -92,6 +92,7 @@ npm run dev             # http://localhost:3000
 | `GOOGLE_GENERATIVE_AI_API_KEY` | For Genie and the evals | Key from [Google AI Studio](https://aistudio.google.com/apikey). The free tier is enough for `gemini-3.5-flash-lite` |
 | `DATABASE_URL` | When hosted | Neon Postgres, pooled connection string |
 | `GEMINI_MODEL` | No | Defaults to `gemini-3.5-flash-lite` |
+| `GEMINI_BACKUP_MODELS` | No | Used when the main model is overloaded or out of quota. Defaults to `gemini-3.1-flash-lite` |
 | `SIM_SPEED` | No | How much faster than real time orders move. Defaults to 20 |
 
 The API and MCP server work without a Gemini key. Only Genie's chat needs one.
@@ -99,7 +100,7 @@ The API and MCP server work without a Gemini key. Only Genie's chat needs one.
 ## Deploy to Vercel and Neon
 
 1. Create a Neon project and copy its **pooled** connection string.
-2. Create the tables and load the data, once: set `DATABASE_URL` in `.env`, then run `node --env-file=.env --import tsx scripts/db-setup.ts`. It is safe to run again.
+2. Create the tables and load the data, once: set `DATABASE_URL` in `.env`, then run `node --env-file=.env --import tsx scripts/db-setup.ts`. It is safe to run again. **Run it before each deploy that changes the tables**, or the new code will look for columns that aren't there.
 3. Import the repo in Vercel, set `DATABASE_URL` and `GOOGLE_GENERATIVE_AI_API_KEY`, and deploy.
 4. Turn off Vercel's Deployment Protection for production, or `/mcp` and the live link will ask reviewers to log in.
 
@@ -115,7 +116,7 @@ They run against real Postgres semantics (PGlite) with the full dataset, and cal
 ## Evals
 
 ```bash
-npm run eval                      # all 40 sample intents and 6 multi-turn scenarios
+npm run eval                      # all 40 sample intents and 9 multi-turn scenarios
 npm run eval -- --only 1,5,S3     # some of them
 EVAL_RPM=10 npm run eval          # paces model calls for the free tier's per-minute limit
 ```
@@ -131,28 +132,30 @@ How a case is scored:
 
 ### Results
 
-From `npm run eval` on 22 Dec 2026 (IST), with `gemini-3.5-flash-lite` on the free tier, `EVAL_RPM=10`:
+The last complete run of `npm run eval`, on 24 Dec 2026 with `gemini-3.5-flash-lite` on the free tier:
 
 | Set | Task success | Constraint violations | Avg tool calls | Avg latency | p95 latency | Avg cost |
 | --- | --- | --- | --- | --- | --- | --- |
-| Sample intents | 40/40 | 0 | 3.0 | 16.2 s | 32.2 s | $0.0057 |
-| Multi-turn scenarios | 6/6 | 0 | 4.8 | 25.5 s | 37.0 s | $0.0082 |
+| Sample intents | 39/40 | 0 | 3.2 | 16.2 s | 37.7 s | $0.0052 |
+| Multi-turn scenarios | 7/9 | 0 | 5.0 | 22.2 s | 62.5 s | $0.0089 |
 
-Latency, tool calls and cost are per conversation, including the "yes" turn. Latency leaves out time the script spent waiting to stay under the rate limit. Cost is the paid-tier list price ($0.30 in, $2.50 out per million tokens). This run itself was free.
+Latency, tool calls and cost are per conversation, including the "yes" turn. Latency leaves out time the script spent waiting to stay under the rate limit. Cost is the paid-tier list price. The run itself was free.
 
-What the 40 cover:
+The three failures:
 
-- 17 orders it could fulfil. All were previewed, then placed on "yes", and the order matched the preview.
-- 17 it couldn't fulfil: allergen traps, or food that city doesn't sell. It said why each time ("every egg fried rice contains egg", "no Chinese restaurants in Hyderabad") and offered real alternatives without adding them.
-- 6 too vague to act on: five "make it two" with an empty cart, and "something nice". It asked one question each time and called no tools.
+- **S3, a second yes on a ₹3,432 order, was our bug.** After the first yes the model asked for the bill again, which threw away the second confirmation. Code now ends the turn there. S3 passes since, in a run where every second call to the main model was made to fail.
+- **14 and S6 were Google's "high demand" error.** Genie now switches to a backup model when the main one is overloaded, silent for 12 seconds, or out of quota.
 
 **Read this before relying on the numbers:**
 
-- This is one run. A model's answers vary between runs, so treat 40/40 as "passes today", not as a guarantee.
-- The checks cover what `intents.json` expects, plus English replies, and that an order placed after "yes" matches its preview. They don't check every stated preference. Intent 1's "spicy" and "within 30 minutes" were checked by hand: Kadai Paneer, spice level 3 or 4, about 30 minutes.
-- Earlier runs used `gemini-4-hydrogen` (4 of 4) and `gemini-3.8-flash`. Their free tiers allow only 20 requests a day, and a full run needs about 150.
+- **The code has changed since that run**, to fix what it found. A later run stopped after 33 of 40 intents, when the day's 500 free calls ran out. It scored 27/33, mostly on the backup model, with 0 violations. It led to the search and empty-reply fixes below. Two of its failures were rechecked and pass. A complete run of the final code is still to be done.
+- An earlier version scored 40/40 with a more lenient check, which accepted any bill. The check now needs the right dish, and the right amount when the request names one.
+- After the 27/33 run, two checks were loosened, and we want that on record. A vague request ("Jain food") may be answered with more than one dish. A refusal that names the allergen no longer needs a search first.
+- Answers vary between runs, so expect these numbers to move a little.
 
 ### Eval failures and what changed
+
+**Saying something isn't available when it is.** Asked for "jain food, gluten free" in Chennai, Genie said there was none. It had searched for the word "jain", and no dish has that in its name. Search now reads diet and taste words in a query as what they mean. The same run asked for a dessert in Mumbai, which has no dessert places. Genie searched ten times and then said nothing. Search now lists the cuisines a city does have, and the last step of a turn has to be an answer.
 
 **Replying in the wrong language.** In the smoke run on `gemini-3.5-flash-lite`, Genie answered two English requests in Hinglish ("Kya khane ka mann hai…"). The prompt said "reply in the user's language, Hinglish gets Hinglish", and the smaller model read that as permission. It now says: English by default, Hinglish only when the latest message is itself Hindi or Hinglish. The eval also checks every reply to an English intent for Hindi words, so this can't come back unnoticed. In the full run, all 40 English intents got English, and the Hinglish scenario got Hinglish.
 
@@ -167,23 +170,26 @@ Now Genie keeps the provider's original error from `streamText`'s `onError`, and
 
 | | Requirement | Status |
 | --- | --- | --- |
-| M1 | Auth and profile | Done |
+| M1 | Auth and profile | Done. The profile shows live which dishes your choices leave on the plate |
 | M2 | Commerce API | Done |
-| M3 | MCP server | Done, checked with MCP Inspector |
-| M4 | Genie agent | Done. Passed all 46 eval conversations in one run |
+| M3 | MCP server | Done, checked with MCP Inspector and through `mcp-remote`, the bridge Claude Desktop uses |
+| M4 | Genie agent | Done. 46 of 49 eval conversations passed in the last complete run. The one failure of ours is fixed |
 | M5 | Guardrails in code | Done |
-| M6 | Evals | Done. 40/40 intents and 6/6 multi-turn scenarios, 0 constraint violations (see Results) |
+| M6 | Evals | Done: 40 intents and 9 multi-turn scenarios. See Results for the numbers and their limits |
 | G1 | Streaming with a readable tool trace | Done |
 | G2 | Preference memory from past orders | Done: `usual` in search results and in Genie's context |
 | G3 | Live tracking in the chat | Done, over SSE |
-| Bonus | Voice in and out | Built on the browser's speech engines. Input needs a browser with speech recognition, such as Chrome |
+| Bonus | Voice in and out | Done. Gemini's speech model writes down what you say, with our dish and restaurant names as vocabulary, so it copes with Hinglish. You get a moment to fix the text before it sends. Replies are read aloud by the browser |
 | Bonus | Hinglish | Limits and yeses are parsed in code ("300 ke andar", "haan kar do"). Replies depend on the model |
-| Bonus | Suggestions by time of day | Done, in IST |
-| Bonus | Group orders, weather | Not built |
+| Bonus | Group orders | Done. "Order with friends" makes a link. Friends add dishes with no account, under the host's diet and allergy rules. Only the host can order |
+| Bonus | Suggestions by time of day | Done, in IST, from dishes the user can really order now |
+| Bonus | Weather | Not built |
 
 ### Known limits
 
 - `open_hours` is shown but not enforced. The dataset's README makes `is_open` the rule, and enforcing hours would also stop anyone testing at night.
+- Food photos show the kind of dish, not a restaurant's own plate. Sources and licences are at `/credits`.
+- Gemini's free tier allows 500 calls a day on the main model, which is roughly 100 conversations. The backup model has its own quota.
 - Prices are menu prices. There are no fees or taxes in the dataset, so none are added.
 - Addresses resolve to a delivery area, not to an exact point.
 - `/mcp` takes bearer tokens. It has no OAuth flow, so Claude Desktop connects through `mcp-remote`.
@@ -192,7 +198,10 @@ Now Genie keeps the provider's original error from `streamText`'s `onError`, and
 
 | What | Tool | How it was used |
 | --- | --- | --- |
-| Design, code, tests, docs | An AI coding assistant | Wrote the first version of the whole project from the brief |
+| First version: design, code, tests, docs | An AI coding assistant | Wrote it from the brief |
+| Review | A second AI agent, told to grade strictly | Two rounds: about 80, then 89 out of 100 for the code. Every reproduced finding was fixed and most have a test |
+| Direction | The author | Chose the model, hosting and features, tested by hand, and asked for the redesign, the voice fix and the profile |
+| Voice at runtime | Gemini (`gemini-transcribe-1`) | Writes down speech |
 | Genie at runtime | Gemini (`gemini-3.5-flash-lite`) | Chooses tools and wording. It has no authority over safety rules |
 
-_Add your own changes and prompts here as you work._
+The first version was graded by a second AI agent, told to act as a strict reviewer and as the hidden test suite. It found that allergies worded as "nut allergy" or "shell fish" were accepted and then ignored, that going over the profile budget only warned, and that public demo logins could be locked by anyone. All three are fixed and have tests.

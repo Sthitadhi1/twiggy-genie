@@ -22,4 +22,4 @@ const schema = z.object({
 });
 
 export const GET = userRoute(async ({ req, db, user }) =>
-  Response.json(await searchRestaurants(db, user, schema.parse(Object.fromEntries(new URL(req.url).searchParams)))));
+  Response.json(await searchRestaurants(db, user, schema.parse(Object.fromEntries([...new URL(req.url).searchParams].filter(([, value]) => value !== ""))))));

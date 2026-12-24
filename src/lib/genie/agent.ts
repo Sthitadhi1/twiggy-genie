@@ -1,4 +1,4 @@
-import { google, type GoogleLanguageModelOptions } from "@ai-sdk/google";
+import type { GoogleLanguageModelOptions } from "@ai-sdk/google";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import {
@@ -9,13 +9,15 @@ import { and, desc, eq } from "drizzle-orm";
 import * as commerce from "../commerce";
 import type { CartView, OrderView, User } from "../commerce";
 import type { Db } from "../db";
-import { chats } from "../db/schema";
+import { carts, chats } from "../db/schema";
 import { CommerceError } from "../core/errors";
 import { createMcpServer } from "../mcp";
+import { errorText, friendlyError, genieModel } from "./model";
 import { systemPrompt } from "./prompt";
-import { isPlainYes, mergeLimits, statedLimits, type Limits } from "./understand";
+import { mergeLimits, statedLimits, type Limits } from "../core/limits";
+import { claimsProfileChange, invitesAnswer, isHesitant, isHinglish, isOrderPhrase, isPlainYes, largestAmount, offersToSpendMore } from "./understand";
 
-const MAX_STEPS = 10;
+const MAX_STEPS = 7;
 const HISTORY = 20;
 
 export type Preview = Awaited<ReturnType<typeof commerce.previewOrder>>;
@@ -33,14 +35,6 @@ export type TurnReport = {
   usage: { input: number; cached: number; output: number };
 };
 
-export const modelName = () => process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
-
-function defaultModel(): LanguageModel {
-  if (!process.env.GOOGLE_GENERATIVE_AI_API_KEY)
-    throw new CommerceError("ASSISTANT_OFFLINE", "Genie isn't set up yet: GOOGLE_GENERATIVE_AI_API_KEY is missing.");
-  return google(modelName());
-}
-
 const textOf = (m: UIMessage) => m.parts.flatMap((p) => (p.type === "text" ? [p.text] : [])).join(" ").trim();
 
 async function loadChat(db: Db, user: User, chatId: string) {
@@ -55,6 +49,19 @@ export async function latestChat(db: Db, user: User) {
   const [chat] = await db.select({ id: chats.id, messages: chats.messages }).from(chats)
     .where(eq(chats.userId, user.id)).orderBy(desc(chats.updatedAt)).limit(1);
   return chat ? { id: chat.id, messages: chat.messages as GenieMessage[] } : null;
+}
+
+/**
+ * Puts limits stated in the chat on a cart that already has dishes in it. Without this, "I'm allergic to dairy"
+ * said after the paneer went in would only protect the next dish, and a yes would still order the paneer.
+ */
+async function limitCart(db: Db, user: User, cart: CartView, limits: Limits, newCap?: number): Promise<CartView> {
+  if (!cart.items.length || (!limits.avoid_allergens.length && !limits.diet && !newCap)) return cart;
+  // From the stored limits, not the cart view: that one includes the profile, which must stay editable.
+  const [stored] = await db.select({ limits: carts.constraints }).from(carts).where(eq(carts.userId, user.id));
+  const merged = mergeLimits([{ avoid_allergens: [], ...stored?.limits }, { ...limits, max_total: newCap }]);
+  await db.update(carts).set({ constraints: merged }).where(eq(carts.userId, user.id));
+  return commerce.viewCart(db, user);
 }
 
 /** Genie talks to the same MCP server outside assistants use, only without a network hop. */
@@ -74,38 +81,47 @@ type ToolOutput = Record<string, unknown> & { error?: { code: string; message: s
 export async function runTurn({ db, user, chatId, text, model }: {
   db: Db; user: User; chatId: string; text: string; model?: LanguageModel;
 }) {
-  const llm = model ?? defaultModel();
+  const llm = model ?? genieModel();
   const chat = await loadChat(db, user, chatId);
   const history = chat.messages as GenieMessage[];
   const messages: GenieMessage[] = [...history, { id: generateId(), role: "user", parts: [{ type: "text", text }] }];
 
-  // A preview can be confirmed only by the very next message. Otherwise "yes" may answer something else.
+  // A bill stays open for a yes until the cart changes, or Genie asks something else that a yes could answer.
   const pending = chat.pendingConfirmationId;
   const saidYes = isPlainYes(text);
-  const mayPlace = saidYes && pending !== null;
+  const billWasLast = !!history.at(-1)?.parts.some((p) => p.type === "data-preview");
+  const mayPlace = pending !== null && (billWasLast ? saidYes : isOrderPhrase(text));
   await db.update(chats).set({ pendingConfirmationId: null }).where(eq(chats.id, chatId));
 
   const lastOrderAt = history.findLastIndex((m) => m.parts.some((p) => p.type === "data-order"));
   const said = messages.map((m) => (m.role === "user" ? statedLimits(textOf(m)) : { avoid_allergens: [] }));
-  const now = said.at(-1)!;
+  const now = { ...said.at(-1)! };
+  const before = await commerce.viewCart(db, user);
+  const lastReply = history.at(-1);
+  if (saidYes && !mayPlace && lastReply?.role === "assistant") {
+    // "That's ₹368, over your ₹300 limit. Go higher?" "Yes." The yes raises the limit to the amount named, no further.
+    const cap = before.limits.max_total ?? mergeLimits(said.slice(lastOrderAt + 1)).max_total;
+    const named = largestAmount(textOf(lastReply));
+    if (cap && named > cap && offersToSpendMore(textOf(lastReply))) now.max_total = named;
+  }
   const limits: Limits = {
     ...mergeLimits(said),
     max_total: mergeLimits(said.slice(lastOrderAt + 1)).max_total, // a spending limit covers one order
   };
 
-  const cart = await commerce.viewCart(db, user);
+  const cart = await limitCart(db, user, before, limits, now.max_total);
   const [lastOrder] = await commerce.listOrders(db, user);
-  const lastReply = history.at(-1);
   const instructions = systemPrompt({
     user, cart, limits, lastOrder: lastOrder ?? null, usual: await commerce.usualDishes(db, user),
     askedLastTurn: lastReply?.role === "assistant" && !lastReply.parts.some((p) => p.type === "data-preview") && textOf(lastReply).endsWith("?"),
-    saidYesToPreview: mayPlace,
+    saidYesToPreview: mayPlace, replyIn: isHinglish(text) ? "Hinglish" : "English",
   });
 
   const mcp = await connectMcp(db, user);
   const report: TurnReport = { text: "", toolCalls: [], preview: null, order: null, usage: { input: 0, cached: 0, output: 0 } };
   let cartChanged = false;
   let secondPreview = false;
+  let needsBill = false;
   let nextPending: string | null = null;
   // When the model call fails, the stream ends with a generic "no output" error. Keep the real one to explain it.
   let modelError: unknown;
@@ -123,7 +139,7 @@ export async function runTurn({ db, user, chatId, text, model }: {
     const wanted = args[key] as number | undefined;
     // The cart remembers its cap, so it is sent only when new. Raising it needs the user's agreement.
     const cap = now.max_total ?? cart.limits.max_total ?? limits.max_total;
-    const agreed = saidYes || (wanted !== undefined && text.replace(/,/g, "").includes(String(wanted)));
+    const agreed = wanted !== undefined && new RegExp(`(?<!\\d)${wanted}(?!\\d)`).test(text.replace(/,/g, ""));
     if (cap && (wanted === undefined || (wanted > cap && !agreed))) out[key] = cap;
     return out;
   }
@@ -132,7 +148,9 @@ export async function runTurn({ db, user, chatId, text, model }: {
     const placing = name === "place_order";
     // The id comes from the stored preview, never from the model.
     const args = placing ? { confirmation_id: pending } : withLimits(name, input);
+    if (name === "add_to_cart" && args.quantity === 0) args.mode = "set"; // zero can only mean "take it out"
     let output: ToolOutput;
+    if (name === "preview_order" && secondPreview) return { next_step: "The user has to confirm once more. Stop here." }; // a new bill would undo the first yes
     // One yes covers one step: an id issued during this turn has to wait for the next message.
     if (placing && (!mayPlace || nextPending)) {
       output = { error: { code: "NEEDS_USER_YES", message: "The user hasn't confirmed the current preview. Make sure preview_order has run, then stop and ask them to confirm." } };
@@ -142,12 +160,19 @@ export async function runTurn({ db, user, chatId, text, model }: {
       output = (res.structuredContent as ToolOutput | undefined) ?? parseError(first);
     }
     report.toolCalls.push({ name, args, ...(output.error && { error: output.error.code }) });
+    // The bill they said yes to is out of date, so a new one has to be shown.
+    if (placing && ["CART_CHANGED", "CONFIRMATION_EXPIRED"].includes(output.error?.code ?? "")) cartChanged = true;
+    // The user said yes but there was no open bill. Show one, and let code do the talking (see the end of the turn).
+    if (output.error?.code === "NEEDS_USER_YES" && saidYes) needsBill = true;
     if (output.error) return output;
 
     if (name === "add_to_cart") {
       cartChanged = true;
+      report.preview = null; // any bill made earlier in this turn no longer matches
+      nextPending = null;
+      secondPreview = false;
       show({ type: "data-cart", data: output as unknown as CartView });
-      return { ...output, next: "Call preview_order once the cart is complete." };
+      return { ...output, next: "Once the cart is complete, just reply. The app shows the bill under your message by itself." };
     }
     if (name === "preview_order") {
       cartChanged = false;
@@ -167,11 +192,15 @@ export async function runTurn({ db, user, chatId, text, model }: {
         nextPending = result.second_confirmation.confirmation_id;
         secondPreview = true;
       }
-      return { placed: result.placed, message: result.placed ? result.message : "Not placed yet. Tell the user the total is above ₹2,000 and ask them to confirm once more, then stop." };
+      return { placed: result.placed, message: result.message };
     }
     if (name === "track_order" || name === "cancel_order") {
+      if (name === "cancel_order") {
+        show({ type: "data-order", data: output as unknown as OrderView });
+        // Only the outcome. The full order says can_cancel: false, which models read as "couldn't be cancelled".
+        return { cancelled: true, message: "The order is cancelled." };
+      }
       const { delivery_address: _address, ...rest } = output;
-      if (name === "cancel_order") show({ type: "data-order", data: output as unknown as OrderView });
       return rest;
     }
     return output;
@@ -199,9 +228,13 @@ export async function runTurn({ db, user, chatId, text, model }: {
           reasoning: "before-last-message", toolCalls: "before-last-3-messages", emptyMessages: "remove",
         }),
         tools,
-        stopWhen: isStepCount(MAX_STEPS),
+        // Models get these moments wrong: they announce success after a "not yet", or say a new order is already on
+        // its way. So once the user has said yes, code writes the reply.
+        stopWhen: [isStepCount(MAX_STEPS), () => needsBill || secondPreview || report.order !== null],
         prepareStep: ({ stepNumber }) =>
-          mayPlace && stepNumber === 0 ? { toolChoice: { type: "tool", toolName: "place_order" } } : {},
+          mayPlace && stepNumber === 0 ? { toolChoice: { type: "tool", toolName: "place_order" } }
+            : stepNumber === MAX_STEPS - 1 ? { toolChoice: "none" } : {}, // the last step has to be an answer
+        timeout: { chunkMs: 25_000 },
         providerOptions: { google: { thinkingConfig: { thinkingLevel: "low" } } satisfies GoogleLanguageModelOptions },
         onError: ({ error }) => {
           modelError = error;
@@ -210,27 +243,57 @@ export async function runTurn({ db, user, chatId, text, model }: {
       });
       writer.merge(toUIMessageStream({ stream: result.stream, sendReasoning: false, sendFinish: false, onError: explain }));
       report.text = await result.text;
+      const write = (delta: string) => {
+        const id = generateId();
+        writer.write({ type: "text-start", id });
+        writer.write({ type: "text-delta", id, delta });
+        writer.write({ type: "text-end", id });
+        report.text = `${report.text} ${delta}`.trim();
+      };
+      if (report.order && !report.text) {
+        const { name } = report.order.restaurant;
+        write(isHinglish(text)
+          ? `Order ho gaya! ${name} abhi accept karega. Neeche live track kar sakte hain.`
+          : `Order placed! ${name} should accept it any moment. You can follow it live right here.`);
+      }
+      const billComing = cartChanged || needsBill || secondPreview || nextPending !== null;
+      if (!report.text && !billComing) write("I couldn't work that one out. Try naming a dish or a cuisine, or tell me your budget.");
+      if (claimsProfileChange(report.text))
+        write(isHinglish(text) ? "Ek baat: main aapki profile badal nahi sakta. Neeche se profile khol kar badal lijiye." : "Correction: I can't change your profile, so it's still the same. You can do it from the button below.");
       const usage = await result.usage;
       report.usage = {
         input: usage.inputTokens ?? 0, cached: usage.inputTokenDetails.cacheReadTokens ?? 0, output: usage.outputTokens ?? 0,
       };
 
       // The preview card never depends on the model remembering to ask for one.
-      if (cartChanged && (await commerce.viewCart(db, user)).items.length) await execute("preview_order", {}, show);
+      if ((cartChanged || (needsBill && !nextPending)) && (await commerce.viewCart(db, user)).items.length) await execute("preview_order", {}, show);
       if (secondPreview) report.preview = await secondCard(db, user, nextPending!);
       if (report.preview && nextPending) {
         const { confirmation_id: _id, next_step: _next, ...card } = report.preview;
         writer.write({ type: "data-preview", data: { ...card, second: secondPreview } });
+        const correction = secondPreview && !report.text ? `That comes to ₹${report.preview.total.toLocaleString("en-IN")}, so please confirm once more.`
+          : needsBill && !report.text ? "Here's your bill. Say yes and I'll place the order."
+          : !report.order && CLAIMS_PLACED.test(report.text) ? "To be clear, it isn't placed yet. Say yes and I'll place it." : "";
+        if (correction) write(correction);
       }
     },
     onError: explain,
     onEnd: async ({ messages: all }) => {
-      await db.update(chats).set({ messages: all, pendingConfirmationId: nextPending, updatedAt: new Date() }).where(eq(chats.id, chatId));
+      // If the model failed before changing anything, forget the turn: the bill can still be confirmed, and the
+      // next message isn't mistaken for a reply to this one.
+      const changed = report.toolCalls.some((c) => !c.error && ["add_to_cart", "place_order", "cancel_order"].includes(c.name));
+      const undone = modelError !== undefined && !report.text && !changed;
+      const stillOpen = pending !== null && !saidYes && !changed && !isHesitant(text) && !invitesAnswer(report.text);
+      await db.update(chats)
+        .set({ messages: undone ? history : all, pendingConfirmationId: undone ? pending : (nextPending ?? (stillOpen ? pending : null)), updatedAt: new Date() })
+        .where(eq(chats.id, chatId));
       await mcp.close();
     },
   });
   return { stream, report };
 }
+
+const CLAIMS_PLACED = /\border\b[^.?!]*\b(?:is|has been|was)\s+(?:now\s+)?(?:placed|confirmed)|\b(?:i've|i have|successfully)\s+placed\b|placed successfully|order (?:ho gaya|kar diya|place ho gaya)/i;
 
 type ShownPart = Parameters<Parameters<Parameters<typeof createUIMessageStream<GenieMessage>>[0]["execute"]>[0]["writer"]["write"]>[0];
 
@@ -245,24 +308,6 @@ function parseError(text: string): ToolOutput {
 /** The card for the second yes: the same cart, under the second confirmation. */
 async function secondCard(db: Db, user: User, confirmationId: string): Promise<Preview> {
   const preview = await commerce.previewOrder(db, user);
-  const warnings = preview.warnings.filter((w) => !w.includes("confirm twice")); // this is the second time
+  const warnings = preview.warnings.map((w) => w.replace(/, so the user must confirm twice/, "")); // this is the second time
   return { ...preview, warnings, confirmation_id: confirmationId };
-}
-
-/** The provider's own words, from an error and everything it wraps (the SDK nests a 429 inside a retry error). */
-function errorText(error: unknown, depth = 0): string {
-  if (!error || typeof error !== "object" || depth > 4) return String(error ?? "");
-  const e = error as { message?: unknown; statusCode?: unknown; responseBody?: unknown; cause?: unknown; lastError?: unknown; errors?: unknown[] };
-  return [e.message, e.statusCode, e.responseBody, ...[e.cause, e.lastError, ...(e.errors ?? [])].map((x) => errorText(x, depth + 1))]
-    .filter(Boolean).join(" ");
-}
-
-export const DAILY_LIMIT_MESSAGE = "Genie has used up today's requests with its AI provider. Ordering through the app's API and MCP still works.";
-export const BUSY_MESSAGE = "Genie is getting a lot of requests right now. Try again in a minute.";
-
-function friendlyError(error: unknown): string {
-  const text = errorText(error);
-  if (/PerDay/i.test(text)) return DAILY_LIMIT_MESSAGE;
-  if (/quota|rate limit|429|exhausted/i.test(text)) return BUSY_MESSAGE;
-  return "Genie couldn't answer that. Try again.";
 }

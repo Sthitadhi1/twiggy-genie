@@ -4,11 +4,12 @@
  */
 import { and, desc, eq, gt, isNull } from "drizzle-orm";
 import type { Db } from "./db";
-import { cartItems, carts, confirmations, dishes, orders, restaurants, users } from "./db/schema";
+import { cartItems, carts, confirmations, dishes, groupLinks, orders, restaurants, users } from "./db/schema";
 import type { CartConstraints } from "./db/schema";
-import { allergenConflicts, dietAllows, normalizeAllergens, stricterDiet, type Diet } from "./core/diet";
+import { allergenConflicts, dietAllows, normalizeAllergens, stricterDiet, unverifiable, type Diet } from "./core/diet";
 import { CommerceError } from "./core/errors";
-import { distanceKm, travelMinutes } from "./core/geo";
+import { distanceKm, parseCity, travelMinutes } from "./core/geo";
+import { statedLimits, withoutLimits, type Limits as StatedLimits } from "./core/limits";
 import { buildTimetable, isCancellable, statusAt } from "./core/lifecycle";
 import { safeDescription } from "./core/untrusted";
 import { newId, sha256 } from "./ids";
@@ -24,6 +25,9 @@ export const HIGH_VALUE_LIMIT = 2000;
 export const CONFIRMATION_TTL_MINUTES = 10;
 const MAX_QUANTITY = 50;
 const DISHES_PER_RESTAURANT = 5;
+
+/** A large order, or one over what this user usually spends, takes a second yes. */
+const needsSecondYes = (total: number, user: User) => total > HIGH_VALUE_LIMIT || (!!user.budget && total > user.budget);
 
 type Limits = { diet: Diet; avoid: string[] };
 
@@ -75,6 +79,7 @@ function restaurantView(r: Restaurant, user: User) {
 
 export type SearchInput = {
   query?: string;
+  city?: string;
   cuisine?: string;
   veg_only?: boolean;
   diet?: Diet;
@@ -89,21 +94,53 @@ export type SearchInput = {
   limit?: number;
 };
 
-const FILLER = new Set(["a", "an", "the", "some", "food", "dish", "dishes", "from", "and", "with", "for", "please"]);
 const words = (s: string) =>
-  (s.toLowerCase().match(/[a-z0-9]+/g) ?? []).map((w) => (w.length > 3 ? w.replace(/s$/, "") : w));
+  (s.toLowerCase().match(/[\p{L}\p{M}0-9]+/gu) ?? []).map((w) => (w.length > 3 ? w.replace(/s$/, "") : w));
+const SAME_AS: Record<string, string> = { sweet: "dessert", mithai: "dessert", meetha: "dessert", murgh: "chicken", jhinga: "prawn", anda: "egg" };
+const FILLER = new Set("a an the some food dish dishe from and with for please me i in of or get want something anything order restaurant place near nearby now today quick quickly fast cheap best good great top tasty popular light fresh one two three four people person breakfast lunch dinner snack meal kuch khana khane chahiye mujhe mera accha achha jaldi wala do ek".split(" "));
 
-function matchQuery(rows: { dish: Dish; restaurant: Restaurant }[], query?: string) {
-  const wanted = words(query ?? "").filter((w) => !FILLER.has(w));
-  if (!wanted.length) return rows;
-  const having = (text: (r: (typeof rows)[number]) => string) =>
-    rows.filter((r) => {
-      const have = new Set(words(text(r)));
-      return wanted.every((w) => have.has(w));
-    });
+export type QueryMeaning = StatedLimits & { names: string[]; meat_only: boolean; min_spice?: number; max_spice?: number };
+
+/**
+ * What a free-text query means: "teekha biryani under 300 without egg" names one thing, biryani, and the rest are
+ * filters. Assistants and people both write queries like that.
+ */
+export function readQuery(query = ""): QueryMeaning {
+  const limits = statedLimits(query);
+  let text = ` ${withoutLimits(query)} `;
+  const take = (re: RegExp) => { const found = re.test(text); text = text.replace(re, " "); return found; };
+  const meat_only = take(/\bnon[\s-]?veg(?:etarian)?\b/g);
+  if (take(/\bjain\b/g)) limits.diet = stricterDiet(limits.diet ?? "nonveg", "jain");
+  if (take(/\b(?:pure\s+)?veg(?:etarian)?\b/g)) limits.diet = stricterDiet(limits.diet ?? "nonveg", "veg");
+  if (take(/\beggetarian\b/g)) limits.diet = stricterDiet(limits.diet ?? "nonveg", "eggetarian");
+  const hot = take(/\b(?:spicy|teekha|teekhi|teeka|tikha|hot)\b/g);
+  const mild = take(/\b(?:mild|not spicy|kam teekha|less spicy)\b/g);
+  return {
+    ...limits, meat_only, ...(hot && { min_spice: 3 }), ...(mild && !hot && { max_spice: 1 }),
+    names: words(text).map((w) => SAME_AS[w] ?? w).filter((w) => !FILLER.has(w)),
+  };
+}
+
+/** Every word used in any city's menus. Built once: the menus don't change while the app runs. */
+let vocabulary: Promise<Set<string>> | undefined;
+const menuWords = (db: Db) => (vocabulary ??= db.select({ dish: dishes.name, cuisine: restaurants.cuisine, place: restaurants.name })
+  .from(dishes).innerJoin(restaurants, eq(dishes.restaurantId, restaurants.id))
+  .then((rows) => new Set(rows.flatMap((r) => words(`${r.dish} ${r.cuisine} ${r.place}`).filter((w) => !/^\d+$/.test(w))))));
+
+type MenuRow = { dish: Dish; restaurant: Restaurant };
+
+async function matchNames(db: Db, rows: MenuRow[], names: string[]): Promise<MenuRow[]> {
+  if (!names.length) return rows;
+  const having = (wanted: string[], text: (r: MenuRow) => string) =>
+    wanted.length ? rows.filter((r) => { const have = new Set(words(text(r))); return wanted.every((w) => have.has(w)); }) : [];
+  const place = (r: MenuRow) => `${r.dish.name} ${r.restaurant.cuisine} ${r.restaurant.name}`;
+  const exact = having(names, place); // with numbers, for "Dosa House 41"
+  // "For two" or "near me" match nothing on any menu, so they don't narrow a search that names a dish.
+  const onMenus = await menuWords(db);
+  const known = names.filter((w) => onMenus.has(w));
   // Dish and cuisine first: "biryani" shouldn't list everything sold by a seafood place called Biryani Hub.
-  const byDish = having((r) => `${r.dish.name} ${r.restaurant.cuisine}`);
-  return byDish.length ? byDish : having((r) => `${r.dish.name} ${r.restaurant.cuisine} ${r.restaurant.name}`);
+  const byDish = having(known, (r) => `${r.dish.name} ${r.restaurant.cuisine}`);
+  return names.some((w) => /^\d+$/.test(w)) && exact.length ? exact : byDish.length ? byDish : having(known, place);
 }
 
 const SORTS = {
@@ -113,9 +150,16 @@ const SORTS = {
 };
 
 export async function searchRestaurants(db: Db, user: User, input: SearchInput) {
-  const limits = limitsFor(user, { diet: input.diet, avoid_allergens: input.avoid_allergens });
+  const said = readQuery(input.query);
+  const limits = limitsFor(user, { diet: input.diet, avoid_allergens: [...(input.avoid_allergens ?? []), ...said.avoid_allergens] });
+  if (said.diet) limits.diet = stricterDiet(limits.diet, said.diet);
   if (input.veg_only) limits.diet = stricterDiet(limits.diet, "veg");
-  const maxPrice = input.max_price ?? user.budget ?? undefined;
+  const statedPrice = input.max_price ?? said.max_total;
+  const maxPrice = statedPrice ?? user.budget ?? undefined;
+  const minSpice = input.min_spice ?? said.min_spice ?? 0;
+  const maxSpice = input.max_spice ?? said.max_spice ?? 5;
+  if (input.city && parseCity(input.city) !== user.city)
+    throw new CommerceError("OUT_OF_DELIVERY_AREA", `This user's address is in ${user.city}, and restaurants only deliver within their own city.`);
 
   const rows = await db
     .select({ dish: dishes, restaurant: restaurants })
@@ -123,9 +167,9 @@ export async function searchRestaurants(db: Db, user: User, input: SearchInput) 
     .innerJoin(restaurants, eq(dishes.restaurantId, restaurants.id))
     .where(eq(restaurants.city, user.city));
   const cuisine = input.cuisine?.trim().toLowerCase();
-  const candidates = matchQuery(
-    cuisine ? rows.filter((r) => r.restaurant.cuisine.toLowerCase().includes(cuisine.replace(/s$/, ""))) : rows,
-    input.query,
+  const candidates = await matchNames(
+    db, cuisine ? rows.filter((r) => r.restaurant.cuisine.toLowerCase().includes(cuisine.replace(/s$/, ""))) : rows,
+    said.names,
   );
 
   // Each excluded dish is counted once, under the first rule that ruled it out, so callers can say why.
@@ -133,12 +177,12 @@ export async function searchRestaurants(db: Db, user: User, input: SearchInput) 
   const kept = candidates.filter(({ dish, restaurant }) => {
     const reject = (why: keyof typeof excluded) => ((excluded[why] += 1), false);
     if (allergenConflicts(dish, limits.avoid).length) return reject("allergens");
-    if (!dietAllows(limits.diet, dish)) return reject("diet");
+    if (!dietAllows(limits.diet, dish) || (said.meat_only && dish.vegType !== "nonveg")) return reject("diet");
     if (!restaurant.isOpen && !input.include_closed) return reject("closed");
     if (maxPrice !== undefined && dish.price > maxPrice) return reject("price");
     if (input.max_eta_minutes !== undefined && dish.prepMinutes + travelMinutes(restaurant, user) > input.max_eta_minutes)
       return reject("eta");
-    if (dish.spiceLevel < (input.min_spice ?? 0) || dish.spiceLevel > (input.max_spice ?? 5)) return reject("spice");
+    if (dish.spiceLevel < minSpice || dish.spiceLevel > maxSpice) return reject("spice");
     if (input.min_rating !== undefined && restaurant.rating < input.min_rating) return reject("rating");
     return true;
   });
@@ -170,10 +214,13 @@ export async function searchRestaurants(db: Db, user: User, input: SearchInput) 
       city: user.city,
       diet: limits.diet,
       avoid_allergens: limits.avoid,
+      unverified_allergens: unverifiable(limits.avoid),
       max_price: maxPrice ?? null,
-      max_price_from: input.max_price !== undefined ? "request" as const : user.budget ? "profile_budget" as const : null,
+      max_price_from: statedPrice !== undefined ? "request" as const : user.budget ? "profile_budget" as const : null,
     },
     total_restaurants: found.length,
+    // When nothing matched, say what this city does have, so nobody keeps searching for what it doesn't.
+    cuisines_here: found.length ? [] : [...new Set(rows.filter((r) => r.restaurant.isOpen).map((r) => r.restaurant.cuisine))].sort(),
     restaurants: found.slice(0, input.limit ?? 5),
     excluded,
     usual: await usualDishes(db, user, limits),
@@ -199,6 +246,33 @@ export async function usualDishes(db: Db, user: User, limits: Limits = limitsFor
   }
   return usual.slice(0, 3);
 }
+
+/** Cuisines people tend to want at each time of day, best first. */
+const CUISINES_BY_DAYPART: Record<string, string[]> = {
+  breakfast: ["South Indian", "North Indian", "Healthy", "Street Food"],
+  lunch: ["North Indian", "Biryani", "South Indian", "Healthy"],
+  "evening snack": ["Street Food", "Desserts", "Chinese", "South Indian"],
+  dinner: ["Biryani", "North Indian", "Chinese", "Seafood"],
+  "late night": ["Street Food", "Desserts", "Biryani", "Chinese"],
+};
+
+const ALL_CUISINES = ["North Indian", "South Indian", "Biryani", "Street Food", "Chinese", "Healthy", "Seafood", "Desserts"];
+
+/** A few dishes this user could order right now: their usual first, then what suits the hour. */
+export async function suggestDishes(db: Db, user: User, daypart: string) {
+  const [usual] = await usualDishes(db, user);
+  const picks: { dish_id: string; name: string; price: number; restaurant_name: string; veg_type: string | null; usual: boolean }[] =
+    usual ? [{ ...usual, veg_type: null, usual: true }] : [];
+  for (const cuisine of new Set([...(CUISINES_BY_DAYPART[daypart] ?? []), ...ALL_CUISINES])) {
+    if (picks.length >= 4) break;
+    const { restaurants: [best] } = await searchRestaurants(db, user, { cuisine, limit: 1 });
+    const dish = best?.matching_dishes.find((d) => !picks.some((p) => p.name === d.name));
+    if (best && dish && !picks.some((p) => p.restaurant_name === best.name))
+      picks.push({ dish_id: dish.dish_id, name: dish.name, price: dish.price, restaurant_name: best.name, veg_type: dish.veg_type, usual: false });
+  }
+  return picks;
+}
+export type Suggestion = Awaited<ReturnType<typeof suggestDishes>>[number];
 
 export async function getMenu(db: Db, user: User, restaurantId: string) {
   const [restaurant] = await db.select().from(restaurants).where(eq(restaurants.id, restaurantId.trim().toUpperCase()));
@@ -229,21 +303,21 @@ async function findDish(db: Db, dishId: string) {
 type CartState = {
   constraints: CartConstraints;
   restaurant: Restaurant | null;
-  lines: { dish: Dish; quantity: number }[];
+  lines: { dish: Dish; quantity: number; friends: Record<string, number> }[];
 };
 
 async function loadCart(db: Db, user: User, lock = false): Promise<CartState> {
   await db.insert(carts).values({ userId: user.id }).onConflictDoNothing();
   const query = db.select().from(carts).where(eq(carts.userId, user.id));
   const [cart] = lock ? await query.for("update") : await query;
-  const rows = await db.select({ dish: dishes, restaurant: restaurants, quantity: cartItems.quantity }).from(cartItems)
+  const rows = await db.select({ dish: dishes, restaurant: restaurants, quantity: cartItems.quantity, friends: cartItems.friends }).from(cartItems)
     .innerJoin(dishes, eq(cartItems.dishId, dishes.id))
     .innerJoin(restaurants, eq(dishes.restaurantId, restaurants.id))
     .where(eq(cartItems.userId, user.id)).orderBy(dishes.id);
   return {
     constraints: cart?.constraints ?? {},
     restaurant: rows[0]?.restaurant ?? null,
-    lines: rows.map(({ dish, quantity }) => ({ dish, quantity })),
+    lines: rows.map(({ dish, quantity, friends }) => ({ dish, quantity, friends })),
   };
 }
 
@@ -284,15 +358,19 @@ function cartView(cart: CartState, user: User) {
   const { prep, travel } = etaOf(cart, user);
   const limits = limitsFor(user, cart.constraints);
   const warnings: string[] = [];
+  const unknown = unverifiable(limits.avoid);
+  if (unknown.length && cart.lines.length)
+    warnings.push(`The menu doesn't list ${unknown.join(" or ")}, so the user should check with the restaurant before eating.`);
   if (user.budget && total > user.budget)
-    warnings.push(`The total of ${rupees(total)} is over the user's usual budget of ${rupees(user.budget)}. Tell them before ordering.`);
+    warnings.push(`The total of ${rupees(total)} is over the user's usual budget of ${rupees(user.budget)}, so the user must confirm twice.`);
   if (total > HIGH_VALUE_LIMIT)
     warnings.push(`The total is above ${rupees(HIGH_VALUE_LIMIT)}, so the user must confirm twice.`);
   return {
     restaurant: cart.restaurant ? { restaurant_id: cart.restaurant.id, name: cart.restaurant.name } : null,
-    items: cart.lines.map(({ dish, quantity }) => ({
+    items: cart.lines.map(({ dish, quantity, friends }) => ({
       dish_id: dish.id, name: dish.name, quantity, unit_price: dish.price, line_total: dish.price * quantity,
       spice_level: dish.spiceLevel, veg_type: dish.vegType, allergens: dish.allergens as string[],
+      added_by: Object.keys(friends),
     })),
     total,
     eta_minutes: cart.lines.length ? prep + travel : null,
@@ -305,6 +383,9 @@ export type CartView = ReturnType<typeof cartView>;
 
 export const viewCart = async (db: Db, user: User) => cartView(await loadCart(db, user), user);
 
+/** A group link is for one cart. Once that cart is ordered, emptied or replaced, friends lose access. */
+const endGroupOrder = (db: Db, user: User) => db.delete(groupLinks).where(eq(groupLinks.userId, user.id));
+
 export type AddToCartInput = {
   dish_id: string;
   quantity?: number;
@@ -315,7 +396,8 @@ export type AddToCartInput = {
   max_total?: number;
 };
 
-export async function addToCart(db: Db, user: User, input: AddToCartInput): Promise<CartView> {
+/** `friend` is the name of a group-link guest. The owner's rules apply to them all the same. */
+export async function addToCart(db: Db, user: User, input: AddToCartInput, friend?: string): Promise<CartView> {
   const quantity = input.quantity ?? 1;
   const mode = input.mode ?? "add";
   if (!Number.isInteger(quantity) || quantity < 0 || (mode === "add" && quantity === 0))
@@ -338,7 +420,12 @@ export async function addToCart(db: Db, user: User, input: AddToCartInput): Prom
     if (nextQuantity > MAX_QUANTITY)
       throw new CommerceError("QUANTITY_LIMIT", `An order can hold at most ${MAX_QUANTITY} of one dish.`);
 
-    const old = current.constraints;
+    // Once the owner cuts a line below what friends asked for, who asked for which no longer adds up.
+    const friends = { ...(input.replace_cart ? {} : existing?.friends) };
+    if (friend) friends[friend] = (friends[friend] ?? 0) + quantity;
+    const byFriends = Object.values(friends).reduce((a, b) => a + b, 0) <= nextQuantity ? friends : {};
+
+    const old = input.replace_cart ? {} : current.constraints; // a fresh cart starts with fresh limits
     const avoid = normalizeAllergens([...(old.avoid_allergens ?? []), ...(input.avoid_allergens ?? [])]);
     const diet = input.diet && old.diet ? stricterDiet(old.diet, input.diet) : (input.diet ?? old.diet);
     const maxTotal = input.max_total ?? old.max_total;
@@ -349,19 +436,21 @@ export async function addToCart(db: Db, user: User, input: AddToCartInput): Prom
         ...(maxTotal !== undefined && { max_total: maxTotal }),
       },
       restaurant: nextQuantity > 0 ? restaurant : kept.length ? current.restaurant : null,
-      lines: (nextQuantity > 0 ? [...kept, { dish, quantity: nextQuantity }] : kept)
+      lines: (nextQuantity > 0 ? [...kept, { dish, quantity: nextQuantity, friends: byFriends }] : kept)
         .sort((a, b) => a.dish.id.localeCompare(b.dish.id)),
     };
     // Taking food out is always allowed, even when what's left has another problem.
     const onlyRemoves = !input.replace_cart && nextQuantity < before;
     if (!onlyRemoves) assertCartAllowed(next, user);
 
+    if (!next.restaurant || next.restaurant.id !== current.restaurant?.id) await endGroupOrder(tx, user);
+    if (!next.restaurant && !input.replace_cart) next.constraints = avoid.length ? { avoid_allergens: avoid } : {};
     if (input.replace_cart) await tx.delete(cartItems).where(eq(cartItems.userId, user.id));
     if (nextQuantity === 0) {
       await tx.delete(cartItems).where(and(eq(cartItems.userId, user.id), eq(cartItems.dishId, dish.id)));
     } else {
-      await tx.insert(cartItems).values({ userId: user.id, dishId: dish.id, quantity: nextQuantity })
-        .onConflictDoUpdate({ target: [cartItems.userId, cartItems.dishId], set: { quantity: nextQuantity } });
+      await tx.insert(cartItems).values({ userId: user.id, dishId: dish.id, quantity: nextQuantity, friends: byFriends })
+        .onConflictDoUpdate({ target: [cartItems.userId, cartItems.dishId], set: { quantity: nextQuantity, friends: byFriends } });
     }
     await tx.update(carts)
       .set({ restaurantId: next.restaurant?.id ?? null, constraints: next.constraints, updatedAt: new Date() })
@@ -376,6 +465,7 @@ export async function clearCart(db: Db, user: User): Promise<CartView> {
     await loadCart(tx, user, true);
     await tx.delete(cartItems).where(eq(cartItems.userId, user.id));
     await tx.update(carts).set({ restaurantId: null, constraints: {}, updatedAt: new Date() }).where(eq(carts.userId, user.id));
+    await endGroupOrder(tx, user);
   });
   return viewCart(db, user);
 }
@@ -408,7 +498,7 @@ export async function previewOrder(db: Db, user: User) {
     ...(await issueConfirmation(db, user, cart, 1)),
     ...view,
     delivery_address: addressOf(user),
-    requires_second_confirmation: view.total > HIGH_VALUE_LIMIT,
+    requires_second_confirmation: needsSecondYes(view.total, user),
     next_step: "Show this summary to the user and wait for an explicit yes. Then call place_order with confirmation_id.",
   };
 }
@@ -431,12 +521,13 @@ export async function placeOrder(db: Db, user: User, confirmationId: string) {
     await tx.update(confirmations).set({ consumedAt: now }).where(eq(confirmations.id, conf.id));
     const total = totalOf(cart.lines);
 
-    if (total > HIGH_VALUE_LIMIT && conf.step === 1) {
+    if (needsSecondYes(total, user) && conf.step === 1) {
+      const why = total > HIGH_VALUE_LIMIT ? `above ${rupees(HIGH_VALUE_LIMIT)}` : `over the user's usual budget of ${rupees(user.budget!)}`;
       return {
         placed: false,
         order: null,
         second_confirmation: await issueConfirmation(tx, user, cart, 2),
-        message: `Not placed yet. The total is ${rupees(total)}, above ${rupees(HIGH_VALUE_LIMIT)}. Ask the user to confirm this amount again, and only after a second yes call place_order with second_confirmation.confirmation_id.`,
+        message: `Not placed yet. The total is ${rupees(total)}, ${why}. Ask the user to confirm this amount again, and only after a second yes call place_order with second_confirmation.confirmation_id.`,
       };
     }
 
@@ -448,6 +539,7 @@ export async function placeOrder(db: Db, user: User, confirmationId: string) {
     }).returning();
     await tx.delete(cartItems).where(eq(cartItems.userId, user.id));
     await tx.update(carts).set({ restaurantId: null, constraints: {}, updatedAt: now }).where(eq(carts.userId, user.id));
+    await endGroupOrder(tx, user);
     return {
       placed: true,
       order: orderView(order!, cart.restaurant!.name),

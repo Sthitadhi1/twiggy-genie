@@ -37,3 +37,27 @@ export const STATUS_LABELS: Record<string, string> = {
   PLACED: "Order placed", ACCEPTED: "Accepted by the restaurant", PREPARING: "Being prepared",
   OUT_FOR_DELIVERY: "Out for delivery", DELIVERED: "Delivered", CANCELLED: "Cancelled",
 };
+
+const EXCLUDED: Record<string, string> = {
+  allergens: "with something you avoid", diet: "outside your diet", closed: "at closed places", price: "over the price",
+  eta: "too slow", spice: "at another spice level", rating: "at lower-rated places",
+};
+
+/** What a tool call found, in words. The raw data stays available underneath. */
+export function toolFacts(name: string, output?: Data): string[] {
+  if (!output || output.error) return [];
+  switch (name) {
+    case "search_restaurants": {
+      const out = Object.entries(output.excluded as Record<string, number>).filter(([, n]) => n > 0).map(([why, n]) => `${n} ${EXCLUDED[why]}`);
+      return [
+        ...output.restaurants.map((r: Data) => `${r.name}: ${r.matching_dishes.slice(0, 2).map((d: Data) => `${d.name}, ${rupees(d.price)}, ${d.eta_minutes} min`).join("; ")}`),
+        ...(out.length ? [`Dishes left out: ${out.join(", ")}`] : []),
+      ];
+    }
+    case "get_menu":
+      return [`You can order ${output.dishes.filter((d: Data) => d.can_order).length} of ${output.dishes.length} dishes`];
+    case "add_to_cart": case "view_cart": case "preview_order":
+      return [...output.items.map((i: Data) => `${i.quantity} × ${i.name}, ${rupees(i.line_total)}`), ...(output.eta_minutes ? [`Arrives in about ${output.eta_minutes} min`] : [])];
+    default: return [];
+  }
+}

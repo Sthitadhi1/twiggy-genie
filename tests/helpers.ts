@@ -27,7 +27,6 @@ export async function connectAs(profile: Record<string, unknown>) {
   await client.listTools(); // makes the client check every result against its output schema
 
   /** Returns the structured result, or { error } when the tool refused. */
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const call = async (name: string, args: Record<string, unknown> = {}): Promise<any> => {
     const res = await client.callTool({ name, arguments: args });
     if (!res.isError) return res.structuredContent;

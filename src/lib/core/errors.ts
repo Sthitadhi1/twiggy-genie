@@ -21,9 +21,14 @@ export const ERROR_STATUS = {
   CART_CHANGED: 409,
   NOT_CANCELLABLE: 409,
   CHAT_NOT_FOUND: 404,
+  GROUP_LINK_INVALID: 404,
   ASSISTANT_OFFLINE: 503,
 } as const;
 export type ErrorCode = keyof typeof ERROR_STATUS;
+
+/** Postgres refuses NUL characters in text. That is the caller's mistake, not a crash. */
+export const isBadText = (e: unknown) =>
+  e instanceof Error && e.cause instanceof Error && ["22021", "22P05"].includes((e.cause as { code?: string }).code ?? "");
 
 /** An expected refusal. The message is written for the person ordering, and names the way forward. */
 export class CommerceError extends Error {

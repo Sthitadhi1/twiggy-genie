@@ -56,6 +56,11 @@ export const DDL: string[] = [
     dish_id text not null references dishes(id),
     quantity integer not null check (quantity between 1 and 50),
     primary key (user_id, dish_id))`,
+  `alter table cart_items add column if not exists friends jsonb not null default '{}'`,
+  `create table if not exists group_links (
+    hash text primary key,
+    user_id text not null unique references users(id) on delete cascade,
+    expires_at timestamptz not null)`,
   `create table if not exists confirmations (
     id text primary key,
     user_id text not null references users(id) on delete cascade,

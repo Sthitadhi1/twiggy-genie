@@ -1,7 +1,9 @@
 import { expect, it } from "vitest";
 import { POST as evalToken } from "../src/app/api/eval/token/route";
 import { GET, POST as mcp } from "../src/app/mcp/route";
-import { logIn, signUp, signupSchema } from "../src/lib/auth";
+import { PUT as saveProfile } from "../src/app/api/me/route";
+import { POST as newMcpToken } from "../src/app/api/mcp-token/route";
+import { DEMO_PASSWORD, logIn, logInThrottled, revokeMcpTokens, signUp, signupSchema, userForToken } from "../src/lib/auth";
 import { getDb } from "../src/lib/db";
 
 const post = (body: unknown, headers: Record<string, string> = {}) =>
@@ -31,6 +33,36 @@ it("rejects missing and wrong tokens, and GET", async () => {
     expect(res.headers.get("www-authenticate")).toContain("Bearer");
   }
   expect(GET().status).toBe(405);
+});
+
+it("answers clients that send no useful Accept header", async () => {
+  const { token } = await (await evalToken(post({ diet: "veg" }))).json();
+  const res = await mcp(post(listTools, { authorization: `Bearer ${token}`, accept: "*/*" }));
+  expect(res.status).toBe(200);
+});
+
+it("doesn't let an assistant's token touch the account, and can revoke it", async () => {
+  const { token } = await (await evalToken(post({ diet: "veg" }))).json();
+  const ctx = { params: Promise.resolve({}) };
+  for (const route of [saveProfile, newMcpToken])
+    expect((await route(post({ diet: "nonveg" }, { authorization: `Bearer ${token}` }), ctx)).status).toBe(401);
+  const db = await getDb();
+  await revokeMcpTokens(db, (await userForToken(db, token, "mcp"))!);
+  expect(await userForToken(db, token, "mcp")).toBeNull();
+});
+
+it("rejects silly input without crashing", async () => {
+  expect((await evalToken(post({ diet: "veg", budget: 1e12 }))).status).toBe(400);
+  expect((await evalToken(post({ diet: "veg", allergens: ["a\u0000b"] }))).status).toBeLessThan(500);
+});
+
+it("slows down password guessing without locking the owner out", async () => {
+  const db = await getDb();
+  const guess = () => logInThrottled(db, "veg@twiggy.example", "wrong", "6.6.6.6");
+  // All at once, so counting has to happen before checking.
+  const codes = await Promise.all(Array.from({ length: 25 }, () => guess().catch((e) => e.code)));
+  expect(codes.filter((c) => c === "UNAUTHORIZED")).toHaveLength(10);
+  expect((await logInThrottled(db, "veg@twiggy.example", DEMO_PASSWORD, "1.2.3.4")).name).toBe("Meera");
 });
 
 it("signs up, logs in, and stores no plain password", async () => {

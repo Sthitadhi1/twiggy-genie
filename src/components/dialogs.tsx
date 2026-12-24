@@ -1,21 +1,42 @@
 "use client";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { api, messageOf } from "./api";
-import { ProfileFields, readProfile, type Profile } from "./profile-fields";
+import type { OrderView } from "@/lib/commerce";
+import { api, messageOf, rupees } from "./api";
+import type { ShowcaseDish } from "@/lib/showcase";
+import { DishArt, Thali } from "./dish-art";
+import { plateFor } from "./plate";
+import { ProfileFields, readProfile, type Profile, type Tastes } from "./profile-fields";
+import { STATUS_LABELS } from "./trace";
 
-function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export function Dialog({ title, className, onClose, children }: { title: string; className?: string; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => ref.current?.showModal(), []);
   return (
-    <dialog ref={ref} onClose={onClose} aria-label={title}>
-      <header><h2>{title}</h2><button className="link" onClick={() => ref.current?.close()}>Close</button></header>
+    <dialog ref={ref} className={className} onClose={onClose} aria-label={title}>
+      <header><h2>{title}</h2><button className="plain" onClick={() => ref.current?.close()}>Close</button></header>
       {children}
     </dialog>
   );
 }
 
-export function ProfileDialog({ profile, onClose, onSaved }: { profile: Profile; onClose: () => void; onSaved: (p: Profile) => void }) {
+type Past = { orders: number; spent: number; favourite?: string };
+
+function pastOf(orders: OrderView[]): Past {
+  const kept = orders.filter((o) => o.status !== "CANCELLED");
+  const times = new Map<string, number>();
+  for (const i of kept.flatMap((o) => o.items)) times.set(i.name, (times.get(i.name) ?? 0) + i.quantity);
+  return { orders: kept.length, spent: kept.reduce((sum, o) => sum + o.total, 0), favourite: [...times].sort((x, y) => y[1] - x[1])[0]?.[0] };
+}
+
+export function ProfileDialog({ profile, menu, onClose, onSaved }: {
+  profile: Profile; menu: ShowcaseDish[]; onClose: () => void; onSaved: (p: Profile) => void;
+}) {
+  const [tastes, setTastes] = useState<Tastes>(profile);
+  const [past, setPast] = useState<Past | null>(null);
   const [error, setError] = useState("");
+  useEffect(() => { api<{ orders: OrderView[] }>("/api/orders").then((r) => setPast(pastOf(r.orders)), () => {}); }, []);
+  const { dishes, fits, sold } = plateFor(menu, tastes);
+
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     try {
@@ -26,9 +47,16 @@ export function ProfileDialog({ profile, onClose, onSaved }: { profile: Profile;
     }
   }
   return (
-    <Dialog title="Your profile" onClose={onClose}>
+    <Dialog title="Your plate, your rules" className="profile" onClose={onClose}>
+      <aside>
+        <Thali dishes={dishes} label={`Dishes you could order: ${dishes.map((d) => d.name).join(", ")}`} />
+        <p className="reach" aria-live="polite"><strong>{fits}</strong> of {sold} kinds of dish in {tastes.city} suit you</p>
+        {past && past.orders > 0 && (
+          <p>{past.orders === 1 ? "1 order" : `${past.orders} orders`} so far, {rupees(past.spent)} in all.{past.favourite && ` You order ${past.favourite} the most.`}</p>
+        )}
+      </aside>
       <form onSubmit={save}>
-        <ProfileFields initial={profile} />
+        <ProfileFields initial={profile} onTastes={setTastes} />
         {error && <p className="error" role="alert">{error}</p>}
         <button className="primary">Save profile</button>
       </form>
@@ -40,6 +68,7 @@ export function ConnectDialog({ onClose }: { onClose: () => void }) {
   const [token, setToken] = useState("");
   const [error, setError] = useState("");
   const [copied, setCopied] = useState("");
+  const [revoked, setRevoked] = useState(false);
   const url = `${window.location.origin}/mcp`;
   const snippets = {
     "Claude Desktop": JSON.stringify({
@@ -56,6 +85,9 @@ export function ConnectDialog({ onClose }: { onClose: () => void }) {
           <button className="primary" onClick={() => api<{ token: string }>("/api/mcp-token", "POST").then((r) => setToken(r.token), (e) => setError(messageOf(e)))}>
             Create a token
           </button>
+          <p className="disconnect">
+            {revoked ? "Every assistant is disconnected." : <button className="plain" onClick={() => api("/api/mcp-token", "DELETE").then(() => setRevoked(true), (e) => setError(messageOf(e)))}>Disconnect all assistants</button>}
+          </p>
         </>
       ) : (
         <>
@@ -64,7 +96,7 @@ export function ConnectDialog({ onClose }: { onClose: () => void }) {
             <section key={app} className="snippet">
               <header>
                 <h3>{app}</h3>
-                <button className="link" onClick={() => navigator.clipboard.writeText(code).then(() => setCopied(app), () => setError("Copying is blocked. Select the text instead."))}>
+                <button className="plain" onClick={() => navigator.clipboard.writeText(code).then(() => setCopied(app), () => setError("Copying is blocked. Select the text instead."))}>
                   {copied === app ? "Copied" : "Copy"}
                 </button>
               </header>
@@ -73,6 +105,33 @@ export function ConnectDialog({ onClose }: { onClose: () => void }) {
           ))}
         </>
       )}
+      {error && <p className="error" role="alert">{error}</p>}
+    </Dialog>
+  );
+}
+
+const placedOn = (iso: string) => new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }).format(new Date(iso));
+
+export function OrdersDialog({ onClose, onAgain }: { onClose: () => void; onAgain: (message: string) => void }) {
+  const [orders, setOrders] = useState<OrderView[] | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => { api<{ orders: OrderView[] }>("/api/orders").then((r) => setOrders(r.orders), (e) => setError(messageOf(e))); }, []);
+  return (
+    <Dialog title="Your orders" onClose={onClose}>
+      {orders?.length === 0 && <p>No orders yet. Your first one will show up here.</p>}
+      <ul className="orders">
+        {orders?.map((o) => (
+          <li key={o.order_id}>
+            <DishArt name={o.items[0]!.name} />
+            <div>
+              <p><b>{o.restaurant.name}</b></p>
+              <p>{o.items.map((i) => `${i.quantity} × ${i.name}`).join(", ")}</p>
+              <p className="sub">{STATUS_LABELS[o.status]}, {placedOn(o.history[0]!.at)}, {rupees(o.total)}</p>
+            </div>
+            <button onClick={() => onAgain(`Order again from ${o.restaurant.name}: ${o.items.map((i) => `${i.quantity} ${i.name}`).join(", ")}`)}>Order again</button>
+          </li>
+        ))}
+      </ul>
       {error && <p className="error" role="alert">{error}</p>}
     </Dialog>
   );

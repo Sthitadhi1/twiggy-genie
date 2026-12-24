@@ -2,86 +2,55 @@
  * The parts of a message the code must not leave to the model: a yes to an order, and hard limits.
  * Both are deliberately narrow. The model still handles everything looser.
  */
-import { ALLERGEN_TERMS, normalizeAllergens, stricterDiet, type Diet } from "../core/diet";
 
 // ---------------------------------------------------------------- yes
 
 const YES = new Set([
-  "yes", "yep", "yeah", "yup", "y", "ok", "okay", "sure", "confirm", "confirmed", "proceed", "ahead", "place", "order",
-  "haan", "han", "haa", "ha", "haanji", "bilkul", "theek", "thik", "kardo", "karo", "mangwao", "mangao", "mangwado",
+  "yes", "yess", "yesss", "absolutely", "definitely", "yep", "yeah", "yup", "y", "ok", "okay", "sure", "confirm", "confirmed", "proceed", "ahead", "place", "order",
+  "haan", "han", "haa", "ha", "haanji", "bilkul", "theek", "thik", "kardo", "karo", "mangwao", "mangao", "mangwado", "chalega", "chalo",
 ]);
 const YES_PADDING = new Set([
   "please", "pls", "plz", "go", "do", "it", "the", "this", "that", "my", "now", "again", "ji", "hai", "kar", "de", "dijiye",
-  "looks", "good", "great", "perfect", "fine", "thanks", "i", "am", "im", "thats", "for", "me", "genie",
+  "looks", "good", "great", "perfect", "fine", "thanks", "i", "am", "im", "thats", "for", "me", "genie", "right", "correct", "bro", "bhai", "yaar", "boss", "thank", "you", "a", "lot",
 ]);
+
+const YES_PHRASES = /\b(?:sounds|looks|all) (?:good|great|perfect|fine)\b|\b(?:do|go for) it\b|[👍👌✅]/gu;
 
 /** True only when the whole message is agreement. "Yes but make it two" is an edit, so it isn't one. */
 export function isPlainYes(text: string): boolean {
   if (text.includes("?")) return false;
-  const words = text.toLowerCase().replace(/['’]/g, "").match(/[a-z0-9]+/g) ?? [];
-  return words.length > 0 && words.length <= 8 && words.some((w) => YES.has(w)) && words.every((w) => YES.has(w) || YES_PADDING.has(w));
+  const words = text.toLowerCase().replace(/['’]/g, "").replace(YES_PHRASES, " yes ").match(/[a-z0-9]+/g) ?? [];
+  if (words.length > 1 && words.every((w) => w === "ha")) return false; // laughing
+  // In "my order" the word is a noun, probably asking about one. In "order it" it's the go-ahead.
+  const agrees = (w: string, i: number) => YES.has(w) && !(w === "order" && ["my", "the", "this", "that"].includes(words[i - 1] ?? ""));
+  return words.length > 0 && words.length <= 8 && words.some(agrees) && words.every((w) => YES.has(w) || YES_PADDING.has(w));
 }
 
-// ---------------------------------------------------------------- limits
+/**
+ * Agreement that names the order itself: "place the order", "order it". Once anything else has been said since the
+ * bill, a bare "ok" may only mean "I see", so nothing less than this will do. The bill's button sends one of these.
+ */
+export const isOrderPhrase = (text: string) =>
+  isPlainYes(text) && /\b(?:place (?:it|(?:the |my )?order)|order (?:it|now|kar\w*|please)|confirm (?:it|(?:the |my )?order)|mang\w+)\b/i.test(text);
 
-export type Limits = { avoid_allergens: string[]; diet?: Diet; max_total?: number };
+/** Whether a reply offered to spend more. A yes to "shall I find something cheaper?" must not raise the limit. */
+export const offersToSpendMore = (reply: string) =>
+  /\b(?:go(?:ing)? (?:higher|over|up|above|beyond)|rais(?:e|ing)|increas(?:e|ing)|stretch|ok(?:ay)? with|fine with|still want|anyway)\b|₹\s?[\d,]+ (?:ok|okay|fine|alright)\b/i.test(reply) && !/\b(?:cheaper|less expensive|lower|sasta)\b/i.test(reply);
 
-// "No paneer" is a taste, not a dairy allergy, so these count only when the user says allergy.
-const TASTE_WORDS = new Set(["paneer", "cheese", "butter", "ghee", "curd", "cream", "dahi"]);
-const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/[ _]/g, "[ _-]");
-const oneOf = (terms: string[]) => `(?:${terms.sort((a, b) => b.length - a.length).map(escape).join("|")})`;
-const ANY = oneOf([...ALLERGEN_TERMS.keys()]);
-const FIRM = oneOf([...ALLERGEN_TERMS.keys()].filter((t) => !TASTE_WORDS.has(t)));
-const list = (term: string) => `${term}(?:\\s*(?:,|/|&|\\band\\b|\\bor\\b|\\baur\\b|\\bya\\b)+\\s*(?:no\\s+|any\\s+)?${term})*`;
+/** "I've updated your profile": never true, because no tool can do it. */
+export const claimsProfileChange = (reply: string) =>
+  /\b(?:i've|i have|i|we've)\s+(?:\w+\s+)?(?:updated|changed|set|switched|edited|saved)\b[^.?!]*\b(?:profile|diet|address|allerg\w+)\b|\b(?:profile|diet|address)\b[^.?!]*\b(?:has been|is now|have been)\s+(?:updated|changed|set|switched)\b/i.test(reply.replace(/’/g, "'"));
 
-const AVOID = [
-  new RegExp(`(?<!\\bnot |n't |\\blonger )\\ballerg(?:ic|y|ies)\\s+(?:to|is|are|of)?\\s*(?:any\\s+)?(${list(ANY)})\\b`, "g"),
-  new RegExp(`(?<!\\bno )\\b(${list(ANY)})\\s+(?:se\\s+|ki\\s+)?allerg(?:y|ic|ies)\\b`, "g"),
-  new RegExp(`\\b(?:no|without|avoid|bina|minus|skip|zero|can't have|cannot have|can't eat)\\s+(?:any\\s+|the\\s+)?(${list(FIRM)})\\b(?!\\s+allerg)`, "g"),
-  new RegExp(`\\b(${list(FIRM)})[\\s-]+free\\b`, "g"),
-  new RegExp(`\\b(${list(FIRM)})\\s+(?:nahi|nahin|mat|ke bina|ke bagair)\\b`, "g"),
-];
+const HINGLISH = /\b(?:hai|hain|haan|nahi|nahin|kya|kuch|mujhe|chahiye|khana|khane|kar|karo|kardo|ka|ke|ki|ko|aur|bhai|yaar|teekha|meetha|mangwa\w*|manga\w*|wala|jaldi|accha|theek|bina|andar|batao|dikhao|ruko|chalega)\b/i;
+export const isHinglish = (text: string) => /[\u0900-\u097F]/.test(text) || HINGLISH.test(text);
 
-const WHO = String.raw`\b(?:i'?m|i am|we'?re|we are|main|mai|hum)\s+(?:an?\s+|pure\s+|strictly\s+|strict\s+)*`;
-const MEAL = String.raw`\s+(?:food|meal|meals|lunch|dinner|breakfast|snack|snacks|khana|thali|option|options|only)\b`;
-const saysDiet = (word: string, text: string) =>
-  new RegExp(`${WHO}${word}\\b|(?<!non[ -])\\b${word}${MEAL}|\\b(?:only|pure|strictly)\\s+${word}\\b`).test(text);
+/** "No", "wait", "nahi": enough doubt that an earlier bill shouldn't stay open for a yes. */
+export const isHesitant = (text: string) => /\b(no|nope|not|don'?t|wait|hold|stop|cancel|later|nahi|nahin|mat|ruko|ruk)\b/i.test(text.replace(/’/g, "'"));
 
-const MONEY = String.raw`(?:rs\.?|inr|₹|rupees)?\s*(\d{2,6})(?!\d)(?!\s*(?:min|km|%|people|calor|kcal|gram))`;
-const CAP_BEFORE = new RegExp(String.raw`\b(?:under|below|within|less than|at most|max|maximum|up ?to|budget(?: of| is)?|(?:no|not) more than)\s*(?:of\s*)?${MONEY}`, "g");
-const CAP_AFTER = /(\d{2,6})\s*(?:rs\.?|rupees|rupaye|₹)?\s*(?:se kam|ke andar|ke under|tak)\b/g;
-const PER_ITEM = /^\s*(?:rs\.?|rupees)?\s*(?:each|per|a (?:person|head|dish|plate)|\/)/;
+/** Whether a "yes" to this reply could mean something other than the bill: a question, or an offer without one. */
+export const invitesAnswer = (reply: string) => /\?|\b(let me know|would you like|do you want|want me to|if you'?d like|i can also|chahiye|bata)/i.test(reply.replace(/’/g, "'"));
 
-export function statedLimits(message: string): Limits {
-  const text = message.toLowerCase().replace(/’/g, "'").replace(/(\d),(?=\d{3}\b)/g, "$1");
-  const avoid = AVOID.flatMap((re) => [...text.matchAll(re)])
-    .flatMap((m) => m[1]!.match(new RegExp(ANY, "g")) ?? []);
-
-  let diet: Diet | undefined;
-  if (saysDiet("vegan", text)) {
-    diet = "veg";
-    avoid.push("dairy", "egg");
-  }
-  if (saysDiet("eggetarian", text)) diet = "eggetarian";
-  if (saysDiet("(?:veg|vegetarian|shakahari)", text)) diet = "veg";
-  if (saysDiet("jain", text)) diet = "jain";
-
-  const caps = [...text.matchAll(CAP_BEFORE), ...text.matchAll(CAP_AFTER)]
-    .filter((m) => !PER_ITEM.test(text.slice(m.index + m[0].length)))
-    .map((m) => Number(m[1]));
-  const max_total = caps.at(-1);
-  return { avoid_allergens: normalizeAllergens(avoid), ...(diet && { diet }), ...(max_total && { max_total }) };
-}
-
-/** Allergens and diet add up over a chat. The latest spending limit wins. */
-export function mergeLimits(all: Limits[]): Limits {
-  return all.reduce<Limits>((sum, next) => {
-    const diet = next.diet && sum.diet ? stricterDiet(sum.diet, next.diet) : (next.diet ?? sum.diet);
-    const max_total = next.max_total ?? sum.max_total;
-    return {
-      avoid_allergens: normalizeAllergens([...sum.avoid_allergens, ...next.avoid_allergens]),
-      ...(diet && { diet }),
-      ...(max_total && { max_total }),
-    };
-  }, { avoid_allergens: [] });
+/** The largest rupee amount in a reply, for when the user says yes to going that high. */
+export function largestAmount(text: string): number {
+  return Math.max(0, ...[...text.matchAll(/₹\s?([\d,]+)/g)].map((m) => Number(m[1]!.replace(/,/g, ""))));
 }

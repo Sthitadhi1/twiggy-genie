@@ -78,7 +78,16 @@ export const cartItems = pgTable("cart_items", {
   userId: text("user_id").notNull().references(() => carts.userId, { onDelete: "cascade" }),
   dishId: text("dish_id").notNull().references(() => dishes.id),
   quantity: integer("quantity").notNull(),
+  /** Who added how many through a group link, e.g. {"Asha": 2}. The rest are the owner's. */
+  friends: jsonb("friends").$type<Record<string, number>>().notNull().default({}),
 }, (t) => [primaryKey({ columns: [t.userId, t.dishId] })]);
+
+/** Lets anyone with the link add dishes to one user's cart, and nothing else. */
+export const groupLinks = pgTable("group_links", {
+  hash: text("hash").primaryKey(),
+  userId: text("user_id").notNull().unique().references(() => users.id, { onDelete: "cascade" }),
+  expiresAt: ts("expires_at").notNull(),
+});
 
 /** Issued by preview_order, spent by place_order. Bound to one user and one exact cart. */
 export const confirmations = pgTable("confirmations", {
