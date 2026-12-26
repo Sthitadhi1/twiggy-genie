@@ -32,7 +32,8 @@ The important line is the one between the two callers and `src/lib/commerce.ts`.
 | `src/lib/commerce.ts` | Search, cart, confirmation, orders, and every rule about them |
 | `src/lib/core/` | Pure rules: diet and allergens, distance and ETA, order timetable, untrusted text |
 | `src/lib/mcp.ts` | Tool schemas and descriptions |
-| `src/lib/genie/understand.ts` | Parses "yes" and stated limits, without a model |
+| `src/lib/core/limits.ts` | Reads limits in people's own words, for search and chat alike, without a model |
+| `src/lib/genie/understand.ts` | Decides what counts as a yes, without a model |
 | `src/lib/genie/model.ts` | Which Gemini model answers, and what happens when it can't |
 | `src/lib/genie/agent.ts` | One chat turn: model loop, gates, preview card |
 | `src/lib/group.ts` | Group links: what a friend may see and do |
@@ -99,9 +100,9 @@ A wrong guess is cheap, because the preview always comes before the order. That 
 
 ## Group orders
 
-A group link holds a random token, stored hashed. It lasts 6 hours, or until that cart is ordered, emptied or moved to another restaurant. Making a new one kills the old one. It lets a friend do one thing: add a dish to the host's cart. That goes through the same `addToCart` as everything else, so the host's allergens, diet, spending limit and restaurant all apply. A friend can't remove dishes, switch restaurant, order, or see the host's address, budget or allergies. A refused dish gets the same answer whatever the reason, so it can't be used to guess them.
+A group link holds a random token, stored hashed. It lasts 6 hours, or until that cart is ordered, emptied or moved to another restaurant. Making a new one kills the old one. It lets a friend do one thing: add a dish to the host's cart. That goes through the same `addToCart` as everything else, so the host's allergens, diet, spending limit and restaurant all apply. A friend can't remove dishes, switch restaurant, order, or see the host's address, budget or allergies. A refused dish gets the same answer whatever the reason. The list leaves out dishes that don't suit the host, so a friend who compares it with the restaurant's full menu could still work out roughly what the host avoids. We accept that: showing dishes that can't be added would be worse for everyone else.
 
-Any dish a friend adds changes the cart hash, which voids a bill the host is already looking at. So the host never pays for something they haven't seen. Friends' names reach the model, so they're limited to three words of letters, up to 24 characters.
+Any dish a friend adds changes the cart hash, which voids a bill the host is already looking at. So the host never pays for something they haven't seen. Friends' names are shown on screen but never sent to a model or an outside assistant, so they can't carry instructions.
 
 ## Delivery time and the simulator
 

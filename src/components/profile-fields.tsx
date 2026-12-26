@@ -72,7 +72,7 @@ export function ProfileFields({ initial, onTastes, onEdit }: { initial?: Profile
             </label>
           ))}
           <span className="add-own">
-            <input aria-label="Another allergy" placeholder="Something else" maxLength={40} value={other} onChange={(e) => setOther(e.target.value)}
+            <input name="otherAllergen" aria-label="Another allergy" onBlur={addOther} placeholder="Something else" maxLength={40} value={other} onChange={(e) => setOther(e.target.value)}
               onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addOther(); } }} />
             {other.trim() && <button type="button" className="plain" onClick={addOther}>Add</button>}
           </span>
@@ -120,6 +120,7 @@ export function readProfile(form: FormData) {
   const text = (key: string) => String(form.get(key) ?? "");
   return {
     name: text("name"), city: text("city"), area: text("area"), address: text("address"), diet: text("diet"),
-    allergens: form.getAll("allergens").map(String), budget: Number(form.get("budget")) || null,
+    // Includes an allergy that was typed but not added yet. Losing that one could hurt somebody.
+    allergens: [...form.getAll("allergens").map(String), text("otherAllergen")].filter((a) => a.trim()), budget: Number(form.get("budget")) || null,
   };
 }

@@ -43,6 +43,7 @@ export function ProfileDialog({ menu, onClose, onSaved }: { menu: ShowcaseDish[]
   const [error, setError] = useState("");
   const form = useRef<HTMLFormElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastSave = useRef<Promise<unknown>>(Promise.resolve());
 
   useEffect(() => {
     api<OwnProfile>("/api/me").then((p) => { setProfile(p); setTastes(p); }, (e) => setError(messageOf(e)));
@@ -56,7 +57,11 @@ export function ProfileDialog({ menu, onClose, onSaved }: { menu: ShowcaseDish[]
       return setError("Fill in your street and name to save this.");
     }
     try {
-      onSaved(await api<Profile>("/api/me", "PUT", readProfile(new FormData(form.current))));
+      // Read now, sent in turn, so a slow older save can't land on top of a newer one.
+      const changes = readProfile(new FormData(form.current));
+      const sending = lastSave.current.then(() => api<Profile>("/api/me", "PUT", changes));
+      lastSave.current = sending.catch(() => {});
+      onSaved(await sending);
       setError("");
       if (!timer.current) setSaved("Saved");
     } catch (e) {
@@ -70,8 +75,9 @@ export function ProfileDialog({ menu, onClose, onSaved }: { menu: ShowcaseDish[]
     timer.current = setTimeout(() => void save(), SAVE_AFTER_MS);
   }
   function close() {
-    if (timer.current) {
-      clearTimeout(timer.current);
+    const typing = form.current ? String(new FormData(form.current).get("otherAllergen") ?? "").trim() : "";
+    if (timer.current || typing) {
+      if (timer.current) clearTimeout(timer.current);
       void save(); // closing at once must not lose the last change
     }
     onClose();

@@ -34,12 +34,16 @@ export const isOrderPhrase = (text: string) =>
   isPlainYes(text) && /\b(?:place (?:it|(?:the |my )?order)|order (?:it|now|kar\w*|please)|confirm (?:it|(?:the |my )?order)|mang\w+)\b/i.test(text);
 
 /** Whether a reply offered to spend more. A yes to "shall I find something cheaper?" must not raise the limit. */
-export const offersToSpendMore = (reply: string) =>
-  /\b(?:go(?:ing)? (?:higher|over|up|above|beyond)|rais(?:e|ing)|increas(?:e|ing)|stretch|ok(?:ay)? with|fine with|still want|anyway)\b|₹\s?[\d,]+ (?:ok|okay|fine|alright)\b/i.test(reply) && !/\b(?:cheaper|less expensive|lower|sasta)\b/i.test(reply);
+export function offersToSpendMore(reply: string): boolean {
+  // Only the closing question counts: "five go over your limit. Shall I look for something else?" offers the opposite.
+  const question = reply.replace(/’/g, "'").match(/[^.?!]*\?\s*$/)?.[0] ?? "";
+  return /\b(?:go(?:ing)? (?:higher|over|up|above|beyond)|rais(?:e|ing)|increas(?:e|ing)|stretch|ok(?:ay)? with|fine with|still want|anyway)\b|₹\s?[\d,]+ (?:ok|okay|fine|alright)\b/i.test(question)
+    && !/\b(?:cheaper|less|lower|sasta|can't|cannot|something else|another|instead|keep|fewer|reduce|stay|within|just)\b/i.test(question);
+}
 
 /** "I've updated your profile": never true, because no tool can do it. */
 export const claimsProfileChange = (reply: string) =>
-  /\b(?:i've|i have|i|we've)\s+(?:\w+\s+)?(?:updated|changed|set|switched|edited|saved)\b[^.?!]*\b(?:profile|diet|address|allerg\w+)\b|\b(?:profile|diet|address)\b[^.?!]*\b(?:has been|is now|have been)\s+(?:updated|changed|set|switched)\b/i.test(reply.replace(/’/g, "'"));
+  /\b(?:i've|i have|i|we've)\s+(?:just\s+|now\s+)?(?:updated|changed|set|switched|edited|saved)\s+(?:your|the)\s+(?:(?:delivery|dietary|usual|food)\s+)?(?:profile|diet|address|allerg\w+|preferences?)\b|\byour\s+(?:delivery\s+)?(?:profile|diet|address)\s+(?:has been|is now|have been)\b/i.test(reply.replace(/’/g, "'"));
 
 const HINGLISH = /\b(?:hai|hain|haan|nahi|nahin|kya|kuch|mujhe|chahiye|khana|khane|kar|karo|kardo|ka|ke|ki|ko|aur|bhai|yaar|teekha|meetha|mangwa\w*|manga\w*|wala|jaldi|accha|theek|bina|andar|batao|dikhao|ruko|chalega)\b/i;
 export const isHinglish = (text: string) => /[\u0900-\u097F]/.test(text) || HINGLISH.test(text);

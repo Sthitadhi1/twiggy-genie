@@ -1,5 +1,6 @@
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { userForToken } from "@/lib/auth";
+import { logProblem } from "@/lib/core/errors";
 import { getDb } from "@/lib/db";
 import { bearer } from "@/lib/http";
 import { createMcpServer } from "@/lib/mcp";
@@ -40,7 +41,7 @@ export async function POST(req: Request) {
     for (const [k, v] of Object.entries(CORS)) headers.set(k, v);
     return new Response(res.body, { status: res.status, headers });
   } catch (e) {
-    console.error(e);
+    logProblem("MCP request failed", e);
     return rpcError(500, -32603, "Something went wrong. Try again.");
   }
 }

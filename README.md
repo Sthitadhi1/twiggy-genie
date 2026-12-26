@@ -95,7 +95,7 @@ npm run dev             # http://localhost:3000
 | `GEMINI_BACKUP_MODELS` | No | Used when the main model is overloaded or out of quota. Defaults to `gemini-3.1-flash-lite` |
 | `SIM_SPEED` | No | How much faster than real time orders move. Defaults to 20 |
 
-The API and MCP server work without a Gemini key. Only Genie's chat needs one.
+The API and MCP server work without a Gemini key. Only Genie's chat and voice need one.
 
 ## Deploy to Vercel and Neon
 
@@ -132,26 +132,21 @@ How a case is scored:
 
 ### Results
 
-The last complete run of `npm run eval`, on 24 Dec 2026 with `gemini-3.5-flash-lite` on the free tier:
+A complete run of `npm run eval` on 26 Dec 2026, with `gemini-3.5-flash-lite` on the free tier (`EVAL_RPM=13`). The backup model answered 2 calls.
 
 | Set | Task success | Constraint violations | Avg tool calls | Avg latency | p95 latency | Avg cost |
 | --- | --- | --- | --- | --- | --- | --- |
-| Sample intents | 39/40 | 0 | 3.2 | 16.2 s | 37.7 s | $0.0052 |
-| Multi-turn scenarios | 7/9 | 0 | 5.0 | 22.2 s | 62.5 s | $0.0089 |
+| Sample intents | 39/40 | 0 | 2.8 | 12.4 s | 21.7 s | $0.0046 |
+| Multi-turn scenarios | 9/9 | 0 | 5.1 | 10.6 s | 17.9 s | $0.0072 |
 
 Latency, tool calls and cost are per conversation, including the "yes" turn. Latency leaves out time the script spent waiting to stay under the rate limit. Cost is the paid-tier list price. The run itself was free.
 
-The three failures:
-
-- **S3, a second yes on a ₹3,432 order, was our bug.** After the first yes the model asked for the bill again, which threw away the second confirmation. Code now ends the turn there. S3 passes since, in a run where every second call to the main model was made to fail.
-- **14 and S6 were Google's "high demand" error.** Genie now switches to a backup model when the main one is overloaded, silent for 12 seconds, or out of quota.
-
 **Read this before relying on the numbers:**
 
-- **The code has changed since that run**, to fix what it found. A later run stopped after 33 of 40 intents, when the day's 500 free calls ran out. It scored 27/33, mostly on the backup model, with 0 violations. It led to the search and empty-reply fixes below. Two of its failures were rechecked and pass. A complete run of the final code is still to be done.
-- An earlier version scored 40/40 with a more lenient check, which accepted any bill. The check now needs the right dish, and the right amount when the request names one.
-- After the 27/33 run, two checks were loosened, and we want that on record. A vague request ("Jain food") may be answered with more than one dish. A refusal that names the allergen no longer needs a search first.
-- Answers vary between runs, so expect these numbers to move a little.
+- **The one failure, intent 34, was ours.** It asks for a dessert in Hyderabad, where the dataset has no dessert places. Genie kept searching until its last step, broke a "no more tools" rule there, and the turn ended in an error. Now three empty searches end the search, the last step offers no tools at all, and a broken turn still gets an answer. That fix came after the run above. Intents 5, 10, 20 and 34 were rerun on it, and all pass.
+- An earlier run the same morning, just before the last round of review fixes, scored 40/40 and 9/9. Answers vary between runs, so expect one or two cases to move.
+- The first version scored 40/40 with a lenient check that accepted any bill. The check now needs the right dish, and the right amount when the request names one. Two rules were later loosened: a vague request ("Jain food") may get more than one dish, and a refusal that names the allergen doesn't need a search first.
+- The checks cover what `intents.json` expects, plus English replies and an order that matches its bill. They don't check every stated preference, such as "spicy" or "in 30 minutes".
 
 ### Eval failures and what changed
 
@@ -173,7 +168,7 @@ Now Genie keeps the provider's original error from `streamText`'s `onError`, and
 | M1 | Auth and profile | Done. Changes save as you make them, and the profile shows live which dishes your choices leave on the plate. A guest can add a login later and keep everything |
 | M2 | Commerce API | Done |
 | M3 | MCP server | Done, checked with MCP Inspector and through `mcp-remote`, the bridge Claude Desktop uses |
-| M4 | Genie agent | Done. 46 of 49 eval conversations passed in the last complete run. The one failure of ours is fixed |
+| M4 | Genie agent | Done. 48 of 49 eval conversations passed in the last complete run, and the one failure is fixed |
 | M5 | Guardrails in code | Done |
 | M6 | Evals | Done: 40 intents and 9 multi-turn scenarios. See Results for the numbers and their limits |
 | G1 | Streaming with a readable tool trace | Done |
@@ -199,7 +194,7 @@ Now Genie keeps the provider's original error from `streamText`'s `onError`, and
 | What | Tool | How it was used |
 | --- | --- | --- |
 | First version: design, code, tests, docs | An AI coding assistant | Wrote it from the brief |
-| Review | A second AI agent, told to grade strictly | Two rounds: about 80, then 89 out of 100 for the code. Every reproduced finding was fixed and most have a test |
+| Review | A second AI agent, told to grade strictly | Three rounds: about 80, 89, then 91 out of 100 before bonus. Reproduced findings were fixed after each round, most with a test. The last fixes haven't been graded |
 | Direction | The author | Chose the model, hosting and features, tested by hand, and asked for the redesign, the voice fix and the profile |
 | Voice at runtime | Gemini (`gemini-transcribe-1`) | Writes down speech |
 | Genie at runtime | Gemini (`gemini-3.5-flash-lite`) | Chooses tools and wording. It has no authority over safety rules |

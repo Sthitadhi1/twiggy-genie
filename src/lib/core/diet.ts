@@ -32,7 +32,7 @@ export const ALLERGEN_TERMS: ReadonlyMap<string, readonly string[]> = new Map<st
   ["sea food", ["shellfish", "fish"]],
 ]);
 const LONGEST_FIRST = [...ALLERGEN_TERMS.keys()].sort((a, b) => b.length - a.length);
-const NOISE = /\b(?:none|nothing|nil|na|no|not|any|all|to|of|am|i|im|severe|mild|allerg(?:y|ies|ic|en|ens)|intoleran(?:t|ce)|sensitiv(?:e|ity)|free|products?|items?|based)\b/g;
+const NOISE = /\b(?:from|since|childhood|birth|very|really|have|has|had|got|my|the|a|an|with|is|are|bad|serious|strong|slight|bit|little|kid|child|none|nothing|nil|na|no|not|any|all|to|of|am|i|im|severe|mild|allerg(?:y|ies|ic|en|ens)|intoleran(?:t|ce)|sensitiv(?:e|ity)|free|products?|items?|based)\b/g;
 
 /**
  * Turns people's wording into menu labels: "Peanut allergy", "shell-fish" and "nuts, dairy" all work. Anything
@@ -54,8 +54,8 @@ export function normalizeAllergens(input: readonly string[]): string[] {
       known = true;
     }
     const unknown = rest.replace(NOISE, " ").replace(/\s+/g, " ").trim();
-    // Beside a known allergen only a short leftover is another one ("peanut sesame"). A long one is just talk.
-    if (unknown.length > 2 && (!known || !unknown.includes(" "))) out.add(unknown);
+    // Beside a known allergen, a short leftover is another one ("peanut sesame seeds"). A long one is just talk.
+    if (unknown.length > 2 && (!known || unknown.split(" ").length <= 2)) out.add(unknown);
   }
   return [...out].sort();
 }

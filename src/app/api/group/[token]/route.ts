@@ -2,7 +2,7 @@ import { rateLimit } from "@/lib/auth";
 import { addAsFriend, groupAddSchema, viewGroup } from "@/lib/group";
 import { clientIp, publicRoute } from "@/lib/http";
 
-const tokenOf = (req: Request) => decodeURIComponent(new URL(req.url).pathname.split("/").at(-1)!);
+const tokenOf = (req: Request) => new URL(req.url).pathname.split("/").at(-1)!; // tokens need no decoding
 
 export const GET = publicRoute(async (req, db) => Response.json(await viewGroup(db, tokenOf(req))));
 

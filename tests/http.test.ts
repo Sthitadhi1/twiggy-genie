@@ -1,10 +1,12 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { POST as evalToken } from "../src/app/api/eval/token/route";
 import { GET, POST as mcp } from "../src/app/mcp/route";
 import { PUT as saveProfile } from "../src/app/api/me/route";
 import { POST as newMcpToken } from "../src/app/api/mcp-token/route";
 import { claimAccount, claimSchema, createEvalUser, DEMO_PASSWORD, evalProfileSchema, logIn, logInThrottled, revokeMcpTokens, signUp, signupSchema, userForToken } from "../src/lib/auth";
+import { logProblem } from "../src/lib/core/errors";
 import { getDb } from "../src/lib/db";
+import { users } from "../src/lib/db/schema";
 
 const post = (body: unknown, headers: Record<string, string> = {}) =>
   new Request("http://localhost/x", {
@@ -60,6 +62,21 @@ it("lets a guest keep their profile by adding a login", async () => {
   await expect(claimAccount(db, back, claimSchema.parse({ email: "x@example.com", password: "long enough" }))).rejects.toMatchObject({ code: "INVALID_INPUT" });
   const { user: other } = await createEvalUser(db, evalProfileSchema.parse({ diet: "veg" }));
   await expect(claimAccount(db, other, claimSchema.parse({ email: "keep@example.com", password: "long enough" }))).rejects.toMatchObject({ code: "EMAIL_TAKEN" });
+});
+
+it("gives one email to one guest, even when several ask at once, and logs nothing private", async () => {
+  const db = await getDb();
+  const guests = await Promise.all([1, 2, 3, 4].map(() => createEvalUser(db, evalProfileSchema.parse({ diet: "veg" }))));
+  const input = claimSchema.parse({ email: "race@example.com", password: "long enough" });
+  const results = await Promise.all(guests.map(({ user }) => claimAccount(db, user, input).then(() => "ok", (e) => e.code)));
+  expect(results.sort()).toEqual(["EMAIL_TAKEN", "EMAIL_TAKEN", "EMAIL_TAKEN", "ok"]);
+
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  const failed = await db.insert(users).values({ ...guests[0]!.user, id: "x", email: "race@example.com", passwordHash: "secret-hash" }).catch((e) => e);
+  logProblem("test", failed);
+  expect(log.mock.calls.flat().join(" ")).toContain("23505");
+  expect(log.mock.calls.flat().join(" ")).not.toMatch(/secret-hash|race@example/);
+  log.mockRestore();
 });
 
 it("rejects silly input without crashing", async () => {

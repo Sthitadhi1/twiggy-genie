@@ -6,7 +6,7 @@ import type { Db } from "./db";
 import { confirmations, groupLinks, rateLimits, tokens, users } from "./db/schema";
 import type { User } from "./commerce";
 import { DIETS, normalizeAllergens } from "./core/diet";
-import { CommerceError } from "./core/errors";
+import { CommerceError, isDuplicate } from "./core/errors";
 import { AREAS, CITIES, parseCity } from "./core/geo";
 import { newId, sha256 } from "./ids";
 
@@ -104,9 +104,13 @@ export async function signUp(db: Db, input: z.output<typeof signupSchema>): Prom
 
 export async function claimAccount(db: Db, user: User, input: z.output<typeof claimSchema>): Promise<void> {
   if (user.passwordHash) throw new CommerceError("INVALID_INPUT", "This account already has a login.");
-  const [taken] = await db.select({ id: users.id }).from(users).where(eq(users.email, input.email));
-  if (taken) throw new CommerceError("EMAIL_TAKEN", "An account with that email already exists. Use another email.");
-  await db.update(users).set({ email: input.email, passwordHash: await hashPassword(input.password) }).where(eq(users.id, user.id));
+  try {
+    await db.update(users).set({ email: input.email, passwordHash: await hashPassword(input.password) }).where(eq(users.id, user.id));
+  } catch (e) {
+    // The unique index decides, so two guests claiming one email at the same moment can't both win.
+    if (isDuplicate(e)) throw new CommerceError("EMAIL_TAKEN", "An account with that email already exists. Use another email.");
+    throw e;
+  }
 }
 
 export async function logIn(db: Db, email: string, password: string): Promise<User> {

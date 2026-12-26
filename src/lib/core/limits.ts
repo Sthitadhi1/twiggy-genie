@@ -14,13 +14,18 @@ const list = (term: string) => `${term}(?:\\s*(?:,|/|&|\\band\\b|\\bor\\b|\\baur
 const AVOID = [
   new RegExp(`(?<!\\bnot |n't |\\blonger )\\ballerg(?:ic|y|ies)\\s+(?:to|is|are|of)?\\s*(?:any\\s+)?(${list(ANY)})\\b`, "g"),
   new RegExp(`(?<!\\bno )\\b(${list(ANY)})\\s+(?:se\\s+|ki\\s+)?allerg(?:y|ic|ies)\\b`, "g"),
-  new RegExp(`\\b(?:no|without|avoid|bina|minus|skip|zero|can't have|cannot have|can't eat)\\s+(?:any\\s+|the\\s+)?(${list(FIRM)})\\b(?!\\s+allerg)`, "g"),
+  new RegExp(`\\b(?:no|without|avoid|bina|minus|skip|zero|can't have|cannot have|can't eat)\\s+(?:any\\s+|the\\s+)?(${list(FIRM)})\\b(?!\\s+allerg(?:y|ies)\\b(?!\\s+to))`, "g"),
   new RegExp(`\\b(${list(FIRM)})[\\s-]+free\\b`, "g"),
   new RegExp(`\\b(${list(FIRM)})\\s+(?:nahi|nahin|mat|ke bina|ke bagair)\\b`, "g"),
 ];
 
 // "No allergies to peanuts", "I don't have a nut allergy": taken out before anything else is read.
-const DENIED = new RegExp(`\\b(?:no|not|never|don't have|do not have|haven't got)\\s+(?:any\\s+|an?\\s+)?(?:${ANY}\\s+)?allerg(?:y|ies|ic)(?:\\s+(?:to|of)\\s+(?:any\\s+)?${list(ANY)})?\\b`, "g");
+// Speech arrives without commas, so "no peanuts allergic to dairy" has to stay two allergies: the word "allergic"
+// is only denied by a "not" right before it.
+const DENIED = new RegExp([
+  `\\b(?:no|don't have|do not have|haven't got)\\s+(?:any\\s+|an?\\s+)?(?:${ANY}\\s+allerg(?:y|ies)(?!\\s+to)|allerg(?:y|ies)(?:\\s+(?:to|of)\\s+(?:any\\s+)?${list(ANY)})?)\\b`,
+  `\\b(?:not|never|isn't|no longer)\\s+allergic(?:\\s+to\\s+(?:any\\s+)?${list(ANY)})?\\b`,
+].join("|"), "g");
 
 const WHO = String.raw`\b(?:i'?m|i am|we'?re|we are|main|mai|hum)\s+(?:an?\s+|pure\s+|strictly\s+|strict\s+)*`;
 const MEAL = String.raw`\s+(?:food|meal|meals|lunch|dinner|breakfast|snack|snacks|khana|thali|option|options|only)\b`;

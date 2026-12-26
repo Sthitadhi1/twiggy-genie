@@ -36,6 +36,10 @@ describe("statedLimits", () => {
     ["I don't have a nut allergy", { avoid_allergens: [] }],
     ["no allergies to peanuts but I'm allergic to soy", { avoid_allergens: ["soy"] }],
     ["at most 12 pieces", { avoid_allergens: [] }],
+    ["no peanuts allergic to dairy", { avoid_allergens: ["dairy", "peanut"] }],
+    ["not allergic to nuts", { avoid_allergens: [] }],
+    ["no peanuts allergy to dairy", { avoid_allergens: ["dairy", "peanut"] }],
+    ["no nut allergy", { avoid_allergens: [] }],
     ["Kuchh teeka khana hai, teen sau ke andar, mungfali nahi.", { avoid_allergens: ["peanut"], max_total: 300 }],
     ["dinner under five hundred", { avoid_allergens: [], max_total: 500 }],
   ])("%j", (text, expected) => expect(statedLimits(text)).toEqual(expected));
@@ -57,12 +61,17 @@ it("tells an order apart from an 'I see'", () => {
 });
 it("knows which replies offer to spend more", () => {
   expect(["That's ₹368. Go higher?", "Is ₹343 OK?", "Shall I find something cheaper?"].map(offersToSpendMore)).toEqual([true, true, false]);
+  expect([
+    "Five would go over your ₹200 limit, at ₹920. Shall I look for something else?",
+    "I can't go above ₹200, and five cost ₹920. Want me to keep just one?",
+  ].map(offersToSpendMore)).toEqual([false, false]);
 });
 it("knows Hinglish from English", () => {
   expect(["kuch teekha khana hai", "haan kar do", "मुझे डोसा चाहिए", "cancel it", "make it 3", "one masala dosa"].map(isHinglish)).toEqual([true, true, true, false, false, false]);
 });
 it("spots a claim to have changed the profile", () => {
   expect(["I've updated your profile to non-veg and found fish.", "Your profile has been updated.", "I have changed your address."].map(claimsProfileChange)).toEqual([true, true, true]);
-  expect(["You can change your diet in your profile.", "I've added it to your cart. It fits your diet.", "I've set the quantity to two."].map(claimsProfileChange)).toEqual([false, false, false]);
+  expect(["You can change your diet in your profile.", "I've added it to your cart. It fits your diet.", "I've set the quantity to two.",
+    "I've switched it for a dish that suits your diet.", "I've updated your cart for your peanut allergy."].map(claimsProfileChange)).toEqual([false, false, false, false, false]);
 });
 it("takes limits out of a search", () => expect(withoutLimits("fried rice without egg under 300").trim().replace(/\s+/g, " ")).toBe("fried rice"));

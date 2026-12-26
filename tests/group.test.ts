@@ -22,7 +22,10 @@ it("lets a friend add safe dishes from the same restaurant, and nothing more", a
   const after = await addAsFriend(host.db, token, { name: "Asha", dish_id: first.id });
   expect(after.items).toMatchObject([{ quantity: 2, added_by: ["Asha"] }]);
   await expect(addAsFriend(host.db, token, { name: "Asha", dish_id: dairy.id })).rejects.toThrow("That dish can't be added to this order."); // and not why
-  await expect(addAsFriend(host.db, token, { name: "Asha", dish_id: elsewhere.id })).rejects.toMatchObject({ code: "DIFFERENT_RESTAURANT" });
+  await expect(addAsFriend(host.db, token, { name: "Asha", dish_id: elsewhere.id })).rejects.toThrow("That dish can't be added to this order.");
+  // Names are for people. No assistant ever reads them.
+  expect(JSON.stringify([await host.call("view_cart"), await host.call("preview_order")])).not.toContain("Asha");
+  expect((await host.call("view_cart")).items[0].added_by_friends).toBe(true);
   // A friend's dish voids the preview, so the host never pays for something they haven't seen.
   await expect(placeOrder(host.db, host.user, stale.confirmation_id)).rejects.toMatchObject({ code: "CART_CHANGED" });
 

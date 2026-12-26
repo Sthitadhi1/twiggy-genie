@@ -46,7 +46,7 @@ export async function viewGroup(db: Db, token: string) {
 export type GroupView = Awaited<ReturnType<typeof viewGroup>>;
 
 /** What a friend hears instead of the host's allergies, diet or spending limit. */
-const PRIVATE = new Set(["ALLERGEN_CONFLICT", "DIET_CONFLICT", "OVER_MAX_TOTAL"]);
+const PRIVATE = new Set(["ALLERGEN_CONFLICT", "DIET_CONFLICT", "OVER_MAX_TOTAL", "DIFFERENT_RESTAURANT", "DISH_NOT_FOUND"]);
 
 export const groupAddSchema = z.object({
   name: z.string().trim().max(24).regex(/^[\p{L}\p{M}'-]+(?: [\p{L}\p{M}'-]+){0,2}$/u, "Use up to three words, with letters only."),

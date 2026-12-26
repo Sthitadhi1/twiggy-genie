@@ -22,7 +22,8 @@ describe("allergens", () => {
     [["nut allergy"], ["peanut", "tree_nut"]], [["Peanut allergy"], ["peanut"]], [["peanuts, dairy"], ["dairy", "peanut"]],
     [["dairy products"], ["dairy"]], [["Lactose intolerant"], ["dairy"]], [["gluten-free"], ["gluten"]],
     [["soyabean"], ["soy"]], [["hazelnut"], ["tree_nut"]], [["allergic to eggs and prawns"], ["egg", "shellfish"]],
-    [["none"], []], [["N/A"], []], [["peanut sesame"], ["peanut", "sesame"]], [["soy milk"], ["soy"]], [["butternut"], ["butternut"]], [["no allergies"], []], [["TREE_NUT"], ["tree_nut"]], [["mustard seeds"], ["mustard seeds"]],
+    [["none"], []], [["N/A"], []], [["peanut sesame"], ["peanut", "sesame"]], [["peanut sesame seeds"], ["peanut", "sesame seeds"]],
+    [["nut allergy since childhood"], ["peanut", "tree_nut"]], [["very allergic to the prawns"], ["shellfish"]], [["soy milk"], ["soy"]], [["butternut"], ["butternut"]], [["no allergies"], []], [["TREE_NUT"], ["tree_nut"]], [["mustard seeds"], ["mustard seeds"]],
   ])("normalizes %j to %j", (input, expected) => expect(normalizeAllergens(input)).toEqual(expected));
 
   it("matches labels, and falls back to the name for unlabelled allergens", () => {

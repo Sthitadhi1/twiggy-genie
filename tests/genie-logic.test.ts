@@ -37,8 +37,12 @@ async function startChat(profile: object) {
     const model = scripted(steps);
     const { stream, report } = await runTurn({ db, user, chatId, text, model });
     const cards: any[] = [];
-    for await (const c of stream as any) if (c.type === "data-preview") cards.push(c.data);
-    return { ...report, cards, prompt: JSON.stringify(model.doStreamCalls.map((c) => c.prompt)) };
+    const errors: any[] = [];
+    for await (const c of stream as any) {
+      if (c.type === "data-preview") cards.push(c.data);
+      if (c.type === "error") errors.push(c.errorText);
+    }
+    return { ...report, cards, errors, prompt: JSON.stringify(model.doStreamCalls.map((c) => c.prompt)), tools: model.doStreamCalls.map((c) => !!c.tools?.length) };
   };
   return { db, user, say, orders: () => listOrders(db, user), cart: () => viewCart(db, user) };
 }
@@ -202,4 +206,16 @@ it("corrects a false claim to have changed the profile", async () => {
   const chat = await startChat({ diet: "veg" });
   const turn = await chat.say("set my profile to non-veg", ["I've updated your profile to non-veg."]);
   expect(turn.text).toMatch(/can't change your profile/);
+});
+
+it("stops a fruitless search, and answers even if the model breaks the rules", async () => {
+  const chat = await startChat({ diet: "veg", city: "Hyderabad" });
+  const search = (query: string) => [{ tool: "search_restaurants", args: { query } }];
+  const turn = await chat.say("a dessert", [search("dessert"), search("sweet"), search("rasmalai"), "No dessert places here. Biryani instead?"]);
+  expect(turn.prompt).toContain("Stop searching.");
+  expect(turn.toolCalls).toHaveLength(3);
+  expect(turn.tools).toEqual([true, true, true, false]); // none offered once three came back empty
+  const broken = await chat.say("a dessert", [search("dessert"), search("sweet"), search("rasmalai"), search("custard")]);
+  expect(broken.text).toMatch(/couldn't work that one out/);
+  expect(broken.errors).toEqual([]);
 });

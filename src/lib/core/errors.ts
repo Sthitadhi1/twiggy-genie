@@ -30,6 +30,18 @@ export type ErrorCode = keyof typeof ERROR_STATUS;
 export const isBadText = (e: unknown) =>
   e instanceof Error && e.cause instanceof Error && ["22021", "22P05"].includes((e.cause as { code?: string }).code ?? "");
 
+/**
+ * Logs a failure without what the user sent. The database driver's own message lists every query parameter, which
+ * can include an email or a password hash.
+ */
+export function logProblem(where: string, e: unknown): void {
+  const root = e instanceof Error && e.cause instanceof Error ? e.cause : e;
+  if (!(root instanceof Error)) return console.error(where, String(root).slice(0, 200));
+  console.error(where, root.name, (root as { code?: string }).code ?? "", root.message.split("\n")[0]!.slice(0, 200), root.stack?.split("\n").slice(1, 4).join("\n") ?? "");
+}
+
+export const isDuplicate = (e: unknown) => e instanceof Error && (e.cause as { code?: string } | undefined)?.code === "23505";
+
 /** An expected refusal. The message is written for the person ordering, and names the way forward. */
 export class CommerceError extends Error {
   constructor(readonly code: ErrorCode, message: string) {

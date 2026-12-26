@@ -12,7 +12,7 @@ import type { Db } from "../db";
 import { carts, chats } from "../db/schema";
 import { CommerceError } from "../core/errors";
 import { createMcpServer } from "../mcp";
-import { errorText, friendlyError, genieModel } from "./model";
+import { errorText, friendlyError, genieModel, isBusy } from "./model";
 import { systemPrompt } from "./prompt";
 import { mergeLimits, statedLimits, type Limits } from "../core/limits";
 import { claimsProfileChange, invitesAnswer, isHesitant, isHinglish, isOrderPhrase, isPlainYes, largestAmount, offersToSpendMore } from "./understand";
@@ -122,6 +122,7 @@ export async function runTurn({ db, user, chatId, text, model }: {
   let cartChanged = false;
   let secondPreview = false;
   let needsBill = false;
+  let emptySearches = 0;
   let nextPending: string | null = null;
   // When the model call fails, the stream ends with a generic "no output" error. Keep the real one to explain it.
   let modelError: unknown;
@@ -166,12 +167,16 @@ export async function runTurn({ db, user, chatId, text, model }: {
     if (output.error?.code === "NEEDS_USER_YES" && saidYes) needsBill = true;
     if (output.error) return output;
 
+    if (name === "search_restaurants" && output.total_restaurants === 0) {
+      emptySearches += 1;
+      if (emptySearches >= 2) return { ...output, next: "Stop searching. Tell the user it isn't available here, why, and suggest something from cuisines_here." };
+    }
     if (name === "add_to_cart") {
       cartChanged = true;
       report.preview = null; // any bill made earlier in this turn no longer matches
       nextPending = null;
       secondPreview = false;
-      show({ type: "data-cart", data: output as unknown as CartView });
+      show({ type: "data-cart", data: await commerce.viewCart(db, user) });
       return { ...output, next: "Once the cart is complete, just reply. The app shows the bill under your message by itself." };
     }
     if (name === "preview_order") {
@@ -233,16 +238,26 @@ export async function runTurn({ db, user, chatId, text, model }: {
         stopWhen: [isStepCount(MAX_STEPS), () => needsBill || secondPreview || report.order !== null],
         prepareStep: ({ stepNumber }) =>
           mayPlace && stepNumber === 0 ? { toolChoice: { type: "tool", toolName: "place_order" } }
-            : stepNumber === MAX_STEPS - 1 ? { toolChoice: "none" } : {}, // the last step has to be an answer
+            // Offering no tools is stricter than asking the model not to use them: it sometimes does anyway.
+            : stepNumber === MAX_STEPS - 1 || emptySearches >= 3 ? { activeTools: [] } : {},
         timeout: { chunkMs: 25_000 },
+        maxRetries: 1, // the backup model is the better second chance, and retries can wait a minute each
         providerOptions: { google: { thinkingConfig: { thinkingLevel: "low" } } satisfies GoogleLanguageModelOptions },
         onError: ({ error }) => {
           modelError = error;
           console.error("Genie model error", errorText(error).slice(0, 500));
         },
       });
-      writer.merge(toUIMessageStream({ stream: result.stream, sendReasoning: false, sendFinish: false, onError: explain }));
-      report.text = await result.text;
+      // Overload and quota have their own messages. Anything else, once the tools have worked, deserves an answer
+      // instead of an error, so the error is dropped here and code writes the answer below.
+      const recoverable = () => report.toolCalls.length > 0 && !isBusy(modelError);
+      writer.merge(toUIMessageStream<ToolSet, GenieMessage>({ stream: result.stream, sendReasoning: false, sendFinish: false, onError: explain })
+        .pipeThrough(new TransformStream({ transform: (part, out) => { if (part.type !== "error" || !recoverable()) out.enqueue(part); } })));
+      try {
+        report.text = await result.text;
+      } catch (e) {
+        if (!recoverable()) throw e;
+      }
       const write = (delta: string) => {
         const id = generateId();
         writer.write({ type: "text-start", id });
@@ -260,9 +275,9 @@ export async function runTurn({ db, user, chatId, text, model }: {
       if (!report.text && !billComing) write("I couldn't work that one out. Try naming a dish or a cuisine, or tell me your budget.");
       if (claimsProfileChange(report.text))
         write(isHinglish(text) ? "Ek baat: main aapki profile badal nahi sakta. Neeche se profile khol kar badal lijiye." : "Correction: I can't change your profile, so it's still the same. You can do it from the button below.");
-      const usage = await result.usage;
+      const usage = await Promise.resolve(result.usage).catch(() => null);
       report.usage = {
-        input: usage.inputTokens ?? 0, cached: usage.inputTokenDetails.cacheReadTokens ?? 0, output: usage.outputTokens ?? 0,
+        input: usage?.inputTokens ?? 0, cached: usage?.inputTokenDetails.cacheReadTokens ?? 0, output: usage?.outputTokens ?? 0,
       };
 
       // The preview card never depends on the model remembering to ask for one.

@@ -33,7 +33,7 @@ async function startWithin(name: string, params: StreamParams) {
 }
 type StreamParams = Parameters<ReturnType<typeof google>["doStream"]>[0];
 
-const isBusy = (error: unknown) => /quota|rate limit|\b429\b|exhausted|\b503\b|unavailable|overloaded|high demand/i.test(errorText(error));
+export const isBusy = (error: unknown) => /quota|rate limit|\b429\b|exhausted|\b503\b|unavailable|overloaded|high demand/i.test(errorText(error));
 
 export const DAILY_LIMIT_MESSAGE = "Genie has used up today's requests with its AI provider. Ordering through the app's API and MCP still works.";
 const BUSY_MESSAGE = "Genie is getting a lot of requests right now. Try again in a minute.";

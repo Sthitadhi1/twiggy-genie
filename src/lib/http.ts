@@ -3,7 +3,7 @@ import { ZodError } from "zod";
 import { SESSION_DAYS, userForToken } from "./auth";
 import type { User } from "./commerce";
 import { getDb, type Db } from "./db";
-import { CommerceError, ERROR_STATUS, isBadText } from "./core/errors";
+import { CommerceError, ERROR_STATUS, isBadText, logProblem } from "./core/errors";
 
 export const SESSION_COOKIE = "twiggy_session";
 
@@ -29,7 +29,7 @@ function errorResponse(e: unknown): Response {
     return Response.json({ error: { code: "INVALID_INPUT", message } }, { status: 400 });
   }
   if (isBadText(e)) return Response.json({ error: { code: "INVALID_INPUT", message: "The text contains characters that can't be stored." } }, { status: 400 });
-  console.error(e);
+  logProblem("Request failed", e);
   return Response.json({ error: { code: "INTERNAL", message: "Something went wrong. Try again." } }, { status: 500 });
 }
 

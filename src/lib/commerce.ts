@@ -99,7 +99,9 @@ const words = (s: string) =>
 const SAME_AS: Record<string, string> = { sweet: "dessert", mithai: "dessert", meetha: "dessert", murgh: "chicken", jhinga: "prawn", anda: "egg" };
 const FILLER = new Set("a an the some food dish dishe from and with for please me i in of or get want something anything order restaurant place near nearby now today quick quickly fast cheap best good great top tasty popular light fresh one two three four people person breakfast lunch dinner snack meal kuch khana khane chahiye mujhe mera accha achha jaldi wala do ek".split(" "));
 
-export type QueryMeaning = StatedLimits & { names: string[]; meat_only: boolean; min_spice?: number; max_spice?: number };
+export type QueryMeaning = StatedLimits & { names: string[]; not_names: string[]; meat_only: boolean; min_spice?: number; max_spice?: number };
+
+const toNames = (text: string) => words(text).filter((w) => !FILLER.has(w));
 
 /**
  * What a free-text query means: "teekha biryani under 300 without egg" names one thing, biryani, and the rest are
@@ -108,16 +110,25 @@ export type QueryMeaning = StatedLimits & { names: string[]; meat_only: boolean;
 export function readQuery(query = ""): QueryMeaning {
   const limits = statedLimits(query);
   let text = ` ${withoutLimits(query)} `;
-  const take = (re: RegExp) => { const found = re.test(text); text = text.replace(re, " "); return found; };
-  const meat_only = take(/\bnon[\s-]?veg(?:etarian)?\b/g);
-  if (take(/\bjain\b/g)) limits.diet = stricterDiet(limits.diet ?? "nonveg", "jain");
-  if (take(/\b(?:pure\s+)?veg(?:etarian)?\b/g)) limits.diet = stricterDiet(limits.diet ?? "nonveg", "veg");
-  if (take(/\beggetarian\b/g)) limits.diet = stricterDiet(limits.diet ?? "nonveg", "eggetarian");
-  const hot = take(/\b(?:spicy|teekha|teekhi|teeka|tikha|hot)\b/g);
-  const mild = take(/\b(?:mild|not spicy|kam teekha|less spicy)\b/g);
+  const take = (re: RegExp) => { const found = [...text.matchAll(re)]; text = text.replace(re, " "); return found; };
+  const has = (re: RegExp) => take(re).length > 0;
+  const eats = (diet: Diet, ...avoid: string[]) => {
+    limits.diet = stricterDiet(limits.diet ?? "nonveg", diet);
+    limits.avoid_allergens = normalizeAllergens([...limits.avoid_allergens, ...avoid]);
+  };
+  const meat_only = has(/\bnon[\s-]?veg(?:etarian)?\b/g);
+  if (has(/\bjain\b/g)) eats("jain");
+  if (has(/\bvegan\b/g)) eats("veg", "dairy", "egg");
+  if (has(/\begg[\s-]?less\b/g)) eats("veg", "egg");
+  if (has(/\b(?:pure\s+)?veg(?:etarian)?\b/g)) eats("veg");
+  if (has(/\beggetarian\b/g)) eats("eggetarian");
+  // "Not spicy" has the word spicy in it, so it goes first.
+  const mild = has(/\b(?:mild|(?:not|less|no|kam)\s+(?:too\s+|very\s+|so\s+)?(?:spicy|spice|hot|teekh?[ai]|tikha)|(?:zyada\s+)?(?:spicy|teekh?[ai]|tikha)\s+(?:nahi|nahin|mat))\b/g);
+  const hot = has(/\b(?:spicy|teekh?[ai]|tikha|hot)\b/g);
+  // "No chicken", "without paneer", "paneer nahi": a dislike rather than an allergy, but still not what they want.
+  const not_names = [...take(/\b(?:no|not|without|bina|minus|except)\s+(?:any\s+)?(\p{L}+)/gu), ...take(/(\p{L}+)\s+(?:nahi|nahin|mat|ke bina)\b/gu)].flatMap((m) => toNames(m[1]!));
   return {
-    ...limits, meat_only, ...(hot && { min_spice: 3 }), ...(mild && !hot && { max_spice: 1 }),
-    names: words(text).map((w) => SAME_AS[w] ?? w).filter((w) => !FILLER.has(w)),
+    ...limits, meat_only, not_names, ...(hot && { min_spice: 3 }), ...(mild && !hot && { max_spice: 1 }), names: toNames(text),
   };
 }
 
@@ -131,16 +142,24 @@ type MenuRow = { dish: Dish; restaurant: Restaurant };
 
 async function matchNames(db: Db, rows: MenuRow[], names: string[]): Promise<MenuRow[]> {
   if (!names.length) return rows;
-  const having = (wanted: string[], text: (r: MenuRow) => string) =>
-    wanted.length ? rows.filter((r) => { const have = new Set(words(text(r))); return wanted.every((w) => have.has(w)); }) : [];
-  const place = (r: MenuRow) => `${r.dish.name} ${r.restaurant.cuisine} ${r.restaurant.name}`;
-  const exact = having(names, place); // with numbers, for "Dosa House 41"
-  // "For two" or "near me" match nothing on any menu, so they don't narrow a search that names a dish.
+  const has = (text: string, wanted: string[]) => { const have = new Set(words(text)); return wanted.every((w) => have.has(w)); };
+  const having = (from: MenuRow[], wanted: string[], text: (r: MenuRow) => string) => (wanted.length ? from.filter((r) => has(text(r), wanted)) : []);
+  const dishOf = (r: MenuRow) => `${r.dish.name} ${r.restaurant.cuisine}`;
   const onMenus = await menuWords(db);
-  const known = names.filter((w) => onMenus.has(w));
+  // "For two" or "near me" match nothing on any menu, so they don't narrow a search that names a dish.
+  const meant = (list: string[]) => list.map((w) => SAME_AS[w] ?? w).filter((w) => onMenus.has(w));
+
+  // A restaurant's full name comes first: "Sweet Corner 85" isn't about sweets, and 85 isn't an amount.
+  const named = rows.filter((r) => { const own = words(r.restaurant.name); return own.length > 1 && own.every((w) => names.includes(w)); });
+  if (named.length) {
+    const own = new Set(words(named[0]!.restaurant.name));
+    const rest = meant(names.filter((w) => !own.has(w)));
+    return rest.length ? having(named, rest, dishOf) : named;
+  }
+  const known = meant(names);
   // Dish and cuisine first: "biryani" shouldn't list everything sold by a seafood place called Biryani Hub.
-  const byDish = having(known, (r) => `${r.dish.name} ${r.restaurant.cuisine}`);
-  return names.some((w) => /^\d+$/.test(w)) && exact.length ? exact : byDish.length ? byDish : having(known, place);
+  const byDish = having(rows, known, dishOf);
+  return byDish.length ? byDish : having(rows, known, (r) => `${dishOf(r)} ${r.restaurant.name}`);
 }
 
 const SORTS = {
@@ -171,11 +190,14 @@ export async function searchRestaurants(db: Db, user: User, input: SearchInput) 
     db, cuisine ? rows.filter((r) => r.restaurant.cuisine.toLowerCase().includes(cuisine.replace(/s$/, ""))) : rows,
     said.names,
   );
+  const unwanted = new Set(said.not_names.map((w) => SAME_AS[w] ?? w));
+  const isUnwanted = (r: MenuRow) => unwanted.size > 0 && words(`${r.dish.name} ${r.restaurant.cuisine}`).some((w) => unwanted.has(w));
 
   // Each excluded dish is counted once, under the first rule that ruled it out, so callers can say why.
   const excluded = { allergens: 0, diet: 0, closed: 0, price: 0, eta: 0, spice: 0, rating: 0 };
   const kept = candidates.filter(({ dish, restaurant }) => {
     const reject = (why: keyof typeof excluded) => ((excluded[why] += 1), false);
+    if (isUnwanted({ dish, restaurant })) return false;
     if (allergenConflicts(dish, limits.avoid).length) return reject("allergens");
     if (!dietAllows(limits.diet, dish) || (said.meat_only && dish.vegType !== "nonveg")) return reject("diet");
     if (!restaurant.isOpen && !input.include_closed) return reject("closed");

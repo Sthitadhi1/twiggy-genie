@@ -79,6 +79,36 @@ describe("search_restaurants", () => {
     }
   });
 
+  it("doesn't turn a request around", async () => {
+    const { call } = await connectAs({ ...nonveg, city: "Hyderabad" });
+    const find = async (query: string, c = call) => (await c("search_restaurants", { query, limit: 20 })).restaurants.flatMap((r: any) => r.matching_dishes);
+    for (const q of ["not spicy idli", "less spicy idli", "kam teekha idli", "idli, zyada spicy nahi"]) {
+      const found = await find(q);
+      expect(found.length, q).toBeGreaterThan(0);
+      for (const d of found) expect(d.spice_level, q).toBeLessThanOrEqual(1);
+    }
+    for (const d of await find("vegan biryani")) expect([d.veg_type, d.allergens.includes("dairy")]).toEqual(["veg", false]);
+    const biryani = await find("biryani no chicken");
+    expect(biryani.length).toBeGreaterThan(0);
+    for (const d of biryani) expect(d.name).not.toMatch(/chicken/i);
+    const delhi = await connectAs({ ...nonveg, city: "Delhi" });
+    for (const d of await find("eggless dessert", delhi.call)) expect(d.allergens).not.toContain("egg");
+    const north = await find("north indian without paneer", delhi.call);
+    expect(north.length).toBeGreaterThan(0);
+    for (const d of north) expect(d.name).not.toMatch(/paneer/i);
+  });
+
+  it("tells amounts from restaurant names", async () => {
+    const chennai = await connectAs({ ...nonveg, city: "Chennai" });
+    expect((await chennai.call("search_restaurants", { query: "12 Hyderabadi Chicken Biryani", limit: 20 })).total_restaurants).toBeGreaterThan(1);
+    const bengaluru = await connectAs({ ...nonveg, city: "Bengaluru" });
+    const place = await bengaluru.call("search_restaurants", { query: "Sweet Corner 85" });
+    expect(place.restaurants.map((r: any) => r.name)).toEqual(["Sweet Corner 85"]);
+    const dish = await bengaluru.call("search_restaurants", { query: "masala dosa from Sweet Corner 85" });
+    expect(dish.restaurants).toHaveLength(1);
+    for (const d of dish.restaurants[0].matching_dishes) expect(d.name).toMatch(/dosa/i);
+  });
+
   it("says what the city has when it lacks what was asked for", async () => {
     const { call } = await connectAs({ ...nonveg, city: "Mumbai" });
     const res = await call("search_restaurants", { query: "something sweet" });
