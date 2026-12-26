@@ -12,7 +12,7 @@ Three pieces, one Next.js app:
 
 The rules that keep an order safe (allergens, diet, closed restaurants, confirmation, the ₹2,000 double check) are code in the commerce layer. No client or model can skip them. [ARCHITECTURE.md](ARCHITECTURE.md) explains how.
 
-**Live app:** _add the URL after deploying_
+**Live app:** https://twiggy-genie-nu-bay.vercel.app
 
 ## Try it
 
@@ -27,7 +27,7 @@ The two demo logins are shared, so other reviewers may be using the same cart an
 ## Get a test token for MCP
 
 ```bash
-curl -X POST https://YOUR-APP/api/eval/token \
+curl -X POST https://twiggy-genie-nu-bay.vercel.app/api/eval/token \
   -H "Content-Type: application/json" \
   -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
 # {"token":"twg_..."}
@@ -40,14 +40,14 @@ Each call creates a fresh user with that profile. `diet` is `veg`, `jain`, `egge
 **MCP Inspector**
 
 ```bash
-npx @modelcontextprotocol/inspector --cli https://YOUR-APP/mcp --transport http \
+npx @modelcontextprotocol/inspector --cli https://twiggy-genie-nu-bay.vercel.app/mcp --transport http \
   --header "Authorization: Bearer twg_..." --method tools/list
 ```
 
 **Cursor** (`.cursor/mcp.json`)
 
 ```json
-{ "mcpServers": { "twiggy": { "url": "https://YOUR-APP/mcp", "headers": { "Authorization": "Bearer twg_..." } } } }
+{ "mcpServers": { "twiggy": { "url": "https://twiggy-genie-nu-bay.vercel.app/mcp", "headers": { "Authorization": "Bearer twg_..." } } } }
 ```
 
 **Claude Desktop** (`claude_desktop_config.json`, through the `mcp-remote` bridge)
@@ -57,7 +57,7 @@ npx @modelcontextprotocol/inspector --cli https://YOUR-APP/mcp --transport http 
   "mcpServers": {
     "twiggy": {
       "command": "npx",
-      "args": ["-y", "mcp-remote", "https://YOUR-APP/mcp", "--header", "Authorization:${TWIGGY_AUTH}"],
+      "args": ["-y", "mcp-remote", "https://twiggy-genie-nu-bay.vercel.app/mcp", "--header", "Authorization:${TWIGGY_AUTH}"],
       "env": { "TWIGGY_AUTH": "Bearer twg_..." }
     }
   }
