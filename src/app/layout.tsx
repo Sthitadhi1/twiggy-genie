@@ -5,7 +5,7 @@ import "./globals.css";
 import "./group.css";
 
 const display = Modak({ subsets: ["latin"], weight: "400", variable: "--font-display" });
-const body = Baloo_2({ subsets: ["latin"], weight: ["500", "600", "700", "800"], variable: "--font-body" });
+const body = Baloo_2({ subsets: ["latin"], weight: ["400", "500", "600", "700"], variable: "--font-body" });
 
 export const metadata: Metadata = {
   title: "Twiggy Genie",
