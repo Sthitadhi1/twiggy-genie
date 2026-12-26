@@ -99,10 +99,13 @@ The API and MCP server work without a Gemini key. Only Genie's chat and voice ne
 
 ## Deploy to Vercel and Neon
 
-1. Create a Neon project and copy its **pooled** connection string.
-2. Create the tables and load the data, once: set `DATABASE_URL` in `.env`, then run `node --env-file=.env --import tsx scripts/db-setup.ts`. It is safe to run again. **Run it before each deploy that changes the tables**, or the new code will look for columns that aren't there.
-3. Import the repo in Vercel, set `DATABASE_URL` and `GOOGLE_GENERATIVE_AI_API_KEY`, and deploy.
-4. Turn off Vercel's Deployment Protection for production, or `/mcp` and the live link will ask reviewers to log in.
+1. Import the repo in Vercel.
+2. In the project, open **Storage** and add a **Neon** database in Singapore, next to where `vercel.json` runs the app. Vercel sets `DATABASE_URL` itself.
+3. Under **Settings > Environment Variables**, add `GOOGLE_GENERATIVE_AI_API_KEY`.
+4. Deploy. Every deploy first creates any missing tables and loads the menu (`vercel-build` in `package.json`), so the database is always ready before new code goes live.
+5. Turn off Deployment Protection for production, or `/mcp` and the live link will ask reviewers to log in.
+
+On another host, set the same two variables and run `npm run vercel-build` as the build command.
 
 ## Tests
 
